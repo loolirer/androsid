@@ -15,6 +15,7 @@ import kotlin.concurrent.thread
 
 class StreamServer(
     private val socketFile: File,
+    private val greeting: ByteArray,
     private val onCommandReceived: ((String) -> Unit)? = null
 ) {
 
@@ -63,6 +64,15 @@ class StreamServer(
     }
 
     private fun serve(newClient: Client) {
+        // Written before the client is published so no data line can precede it
+        try {
+            newClient.out.write(greeting)
+        } catch (e: IOException) {
+            Log.i(TAG, "$name: greeting failed: ${e.message}")
+            dropClient(newClient)
+            return
+        }
+
         val previous = synchronized(this) {
             client.also { client = newClient }
         }

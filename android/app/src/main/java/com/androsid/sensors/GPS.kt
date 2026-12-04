@@ -9,16 +9,23 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.util.Log
+import com.androsid.bridge.header
+import com.androsid.bridge.obj
 import java.io.File
 
 class GPS(
     context: Context,
     socket: File,
     private val handler: Handler,
-) : Sensor<Location>(context, socket) {
+) : Sensor<Location>(context, socket, "sensor_msgs/msg/NavSatFix") {
 
     companion object {
         private const val LOCATION_PERIOD_MS = 1000L
+
+        private const val STATUS_FIX = 0
+        private const val SERVICE_UNKNOWN = 0
+        private const val SERVICE_GPS = 1
+        private const val COVARIANCE_TYPE_APPROXIMATED = 1
     }
 
     override val permission = Manifest.permission.ACCESS_FINE_LOCATION
@@ -56,19 +63,32 @@ class GPS(
     }
 
     override fun read(event: Location): ByteArray {
-        val vertAcc = event.verticalAccuracyMeters.toDouble()
-
         if (!loggedFirstFix) {
             loggedFirstFix = true
             Log.i(tag, "first fix from '${event.provider}', accuracy ${event.accuracy} m")
         }
 
+        val horizontal = event.accuracy.toDouble().let { it * it }
+        val vertical = event.verticalAccuracyMeters.toDouble().let { it * it }
+            .takeIf { it != 0.0 } ?: horizontal
+
         return message(
-            event.elapsedRealtimeNanos,
-            """"latitude":${event.latitude},"longitude":${event.longitude},""" +
-            """"altitude":${event.altitude},"accuracy":${event.accuracy},"vertical_accuracy":$vertAcc,""" +
-            """"speed":${event.speed},"bearing":${event.bearing},""" +
-            """"provider":"${event.provider}""""
+            obj(
+                "header" to header(event.elapsedRealtimeNanos),
+                "status" to obj(
+                    "status" to STATUS_FIX,
+                    "service" to if (event.provider == LocationManager.GPS_PROVIDER) SERVICE_GPS else SERVICE_UNKNOWN,
+                ),
+                "latitude" to event.latitude,
+                "longitude" to event.longitude,
+                "altitude" to event.altitude,
+                "position_covariance" to doubleArrayOf(
+                    horizontal, 0.0, 0.0,
+                    0.0, horizontal, 0.0,
+                    0.0, 0.0, vertical,
+                ),
+                "position_covariance_type" to COVARIANCE_TYPE_APPROXIMATED,
+            )
         )
     }
 }

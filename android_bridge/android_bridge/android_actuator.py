@@ -18,10 +18,13 @@ import socket
 import stat
 import threading
 
-from android_bridge.actuators import Actuator
+from android_bridge.message import parse_type
+from android_bridge.message import read_type
 import rclpy
 from rclpy.lifecycle import Node as LifecycleNode
 from rclpy.lifecycle import TransitionCallbackReturn
+from rosidl_runtime_py.convert import message_to_ordereddict
+from rosidl_runtime_py.utilities import get_service
 
 
 class AndroidActuator(LifecycleNode):
@@ -29,11 +32,9 @@ class AndroidActuator(LifecycleNode):
     def __init__(self):
         super().__init__('android_actuator')
 
-        self.declare_parameter('srv_type', '')
         self.declare_parameter('socket_path', '')
-        self.declare_parameter('service', '')
 
-        self.actuator = None
+        self._type_name = None
         self._srv = None
 
         self._stop = threading.Event()
@@ -44,19 +45,11 @@ class AndroidActuator(LifecycleNode):
         self._send_lock = threading.Lock()
 
     def on_configure(self, state):
-        srv_type = self.get_parameter('srv_type').value
         self._sock_address = self.get_parameter('socket_path').value
-        service = self.get_parameter('service').value
 
-        required = (
-            ('srv_type', srv_type),
-            ('socket_path', self._sock_address),
-            ('service', service),
-        )
-        for name, value in required:
-            if not value:
-                self.get_logger().error(f'Parameter "{name}" is required')
-                return TransitionCallbackReturn.FAILURE
+        if not self._sock_address:
+            self.get_logger().error('Parameter "socket_path" is required')
+            return TransitionCallbackReturn.FAILURE
 
         try:
             is_socket = stat.S_ISSOCK(os.stat(self._sock_address).st_mode)
@@ -67,20 +60,18 @@ class AndroidActuator(LifecycleNode):
             return TransitionCallbackReturn.FAILURE
 
         try:
-            self.actuator = Actuator.for_type(srv_type)
-        except (ValueError, ImportError, AttributeError) as e:
-            self.get_logger().error(f'"{srv_type}" is not a ROS service type: {e}')
-            return TransitionCallbackReturn.FAILURE
-        except KeyError:
-            supported = ', '.join(
-                f'{t.__module__.split(".")[0]}/srv/{t.__name__}' for t in Actuator.registry
-            )
-            self.get_logger().error(
-                f'No actuator handles "{srv_type}". Supported: {supported}'
-            )
+            self._type_name = read_type(self._sock_address)
+        except (OSError, ValueError) as e:
+            self.get_logger().error(f'Could not read the service type from the device: {e}')
             return TransitionCallbackReturn.FAILURE
 
-        self._srv = self.create_service(self.actuator.srv_type, service, self._on_request)
+        try:
+            srv_type = get_service(self._type_name)
+        except (ValueError, ImportError, AttributeError) as e:
+            self.get_logger().error(f'"{self._type_name}" is not a ROS service type: {e}')
+            return TransitionCallbackReturn.FAILURE
+
+        self._srv = self.create_service(srv_type, '~/in', self._on_request)
 
         return TransitionCallbackReturn.SUCCESS
 
@@ -132,7 +123,7 @@ class AndroidActuator(LifecycleNode):
         if self._srv is not None:
             self.destroy_service(self._srv)
             self._srv = None
-        self.actuator = None
+        self._type_name = None
 
     def _run(self):
         while not self._stop.is_set() and rclpy.ok():
@@ -163,10 +154,31 @@ class AndroidActuator(LifecycleNode):
                     sock.close()
 
     def _wait_disconnect(self, sock):
+        with sock.makefile('r', encoding='utf-8', newline='\n') as stream:
+            line = stream.readline()
+        if not line:
+            raise ConnectionError('Stream closed')
+        try:
+            announced = parse_type(line)
+        except ValueError as e:
+            self._fatal(str(e))
+            return
+        if announced != self._type_name:
+            self._fatal(
+                f'Device announces "{announced}" but the node was configured '
+                f'for "{self._type_name}"'
+            )
+            return
+
         while not self._stop.is_set():
             data = sock.recv(1024)
             if not data:
                 raise ConnectionError('Stream closed')
+
+    def _fatal(self, reason):
+        self.get_logger().fatal(reason)
+        self._stop.set()
+        self.executor.create_task(self.trigger_shutdown)
 
     def _send_command(self, params):
         if self._thread is None:
@@ -193,7 +205,7 @@ class AndroidActuator(LifecycleNode):
                 return False
 
     def _on_request(self, request, response):
-        response.success = self._send_command(self.actuator.to_cmd(request))
+        response.success = self._send_command(message_to_ordereddict(request))
         return response
 
 

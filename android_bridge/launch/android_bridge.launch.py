@@ -22,6 +22,16 @@ from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import LifecycleNode
 import yaml
 
+REMAPPINGS = {
+    'android_imu': [('~/out', 'imu/data_raw')],
+    'android_mag': [('~/out', 'imu/mag')],
+    'android_gps': [('~/out', 'gps/fix')],
+    'android_battery': [('~/out', 'battery_state')],
+    'android_camera_front_0': [('~/out', 'camera/front_0/image_raw/compressed')],
+    'android_camera_rear_0': [('~/out', 'camera/rear_0/image_raw/compressed')],
+    'android_torch': [('~/in', 'set_torch')],
+}
+
 
 def _instances(executable, params_file, condition_arg):
     with open(params_file) as f:
@@ -35,6 +45,7 @@ def _instances(executable, params_file, condition_arg):
             name=name,
             namespace='',
             parameters=[params_file],
+            remappings=REMAPPINGS.get(name, []),
             autostart=True,
             condition=IfCondition(LaunchConfiguration(condition_arg)),
         )

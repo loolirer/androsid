@@ -8,10 +8,10 @@ import java.io.File
 class Torch(
     socket: File,
     private val cameras: () -> List<Camera>,
-) : Actuator(socket) {
+) : Actuator(socket, "android_interfaces/srv/SetTorch") {
 
-    override fun handle(args: JSONObject) {
-        val enabled = args.getBoolean("enabled")
+    override fun handle(request: JSONObject) {
+        val enabled = request.getBoolean("data")
         val target = cameras().firstOrNull { it.cameraInfo.hasFlashUnit() }
         if (target != null) {
             target.cameraControl.enableTorch(enabled)
