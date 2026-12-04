@@ -7,13 +7,16 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.util.Log
+import com.androsid.bridge.flu
+import com.androsid.bridge.header
+import com.androsid.bridge.obj
 import java.io.File
 
 class Magnetometer(
     context: Context,
     socket: File,
     private val handler: Handler,
-) : Sensor<SensorEvent>(context, socket) {
+) : Sensor<SensorEvent>(context, socket, "sensor_msgs/msg/MagneticField") {
 
     companion object {
         private const val SENSOR_PERIOD_US = 10000
@@ -41,7 +44,10 @@ class Magnetometer(
     }
 
     override fun read(event: SensorEvent): ByteArray = message(
-        event.timestamp,
-        """"mag":[${event.values[0] * MAG_SCALE},${event.values[1] * MAG_SCALE},${event.values[2] * MAG_SCALE}]"""
+        obj(
+            "header" to header(event.timestamp),
+            "magnetic_field" to flu(event.values, MAG_SCALE),
+            "magnetic_field_covariance" to DoubleArray(9),
+        )
     )
 }

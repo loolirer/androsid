@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.YuvImage
 import android.util.Base64
 import android.util.Log
+import com.androsid.bridge.header
 import androidx.camera.core.Camera as BoundCamera
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
@@ -18,7 +19,7 @@ class CameraStream(
     context: Context,
     socket: File,
     private val name: String,
-) : Sensor<ImageProxy>(context, socket) {
+) : Sensor<ImageProxy>(context, socket, "sensor_msgs/msg/CompressedImage") {
 
     companion object {
         private const val JPEG_QUALITY = 70
@@ -50,7 +51,7 @@ class CameraStream(
             buf.toByteArray()
         }
 
-        val prefix = (header(event.imageInfo.timestamp) + "\"data\":\"")
+        val prefix = "{\"header\":${header(event.imageInfo.timestamp).text},\"format\":\"jpeg\",\"data\":\""
             .toByteArray(Charsets.US_ASCII)
         val b64 = Base64.encode(jpeg, Base64.NO_WRAP)
 

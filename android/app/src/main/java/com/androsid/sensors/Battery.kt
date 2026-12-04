@@ -7,13 +7,39 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.SystemClock
+import com.androsid.bridge.header
+import com.androsid.bridge.obj
 import java.io.File
 
 class Battery(
     context: Context,
     socket: File,
     private val handler: Handler,
-) : Sensor<Intent>(context, socket) {
+) : Sensor<Intent>(context, socket, "sensor_msgs/msg/BatteryState") {
+
+    companion object {
+        private const val POWER_SUPPLY_STATUS_UNKNOWN = 0
+        private const val POWER_SUPPLY_STATUS_CHARGING = 1
+        private const val POWER_SUPPLY_STATUS_DISCHARGING = 2
+        private const val POWER_SUPPLY_STATUS_NOT_CHARGING = 3
+        private const val POWER_SUPPLY_STATUS_FULL = 4
+
+        private const val POWER_SUPPLY_HEALTH_UNKNOWN = 0
+        private const val POWER_SUPPLY_HEALTH_GOOD = 1
+        private const val POWER_SUPPLY_HEALTH_OVERHEAT = 2
+        private const val POWER_SUPPLY_HEALTH_DEAD = 3
+        private const val POWER_SUPPLY_HEALTH_OVERVOLTAGE = 4
+        private const val POWER_SUPPLY_HEALTH_UNSPEC_FAILURE = 5
+        private const val POWER_SUPPLY_HEALTH_COLD = 6
+
+        private const val POWER_SUPPLY_TECHNOLOGY_UNKNOWN = 0
+        private const val POWER_SUPPLY_TECHNOLOGY_NIMH = 1
+        private const val POWER_SUPPLY_TECHNOLOGY_LION = 2
+        private const val POWER_SUPPLY_TECHNOLOGY_LIPO = 3
+        private const val POWER_SUPPLY_TECHNOLOGY_LIFE = 4
+        private const val POWER_SUPPLY_TECHNOLOGY_NICD = 5
+        private const val POWER_SUPPLY_TECHNOLOGY_LIMN = 6
+    }
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) = emit(intent)
@@ -38,29 +64,33 @@ class Battery(
         val tempTenths = event.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
         val temperature = if (tempTenths != -1) tempTenths * 1e-1f else Float.NaN
 
-        val statusCode = event.getIntExtra(BatteryManager.EXTRA_STATUS, BatteryManager.BATTERY_STATUS_UNKNOWN)
-        val status = when (statusCode) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> "charging"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "discharging"
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "not_charging"
-            BatteryManager.BATTERY_STATUS_FULL -> "full"
-            else -> "unknown"
+        val status = when (event.getIntExtra(BatteryManager.EXTRA_STATUS, -1)) {
+            BatteryManager.BATTERY_STATUS_CHARGING -> POWER_SUPPLY_STATUS_CHARGING
+            BatteryManager.BATTERY_STATUS_DISCHARGING -> POWER_SUPPLY_STATUS_DISCHARGING
+            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> POWER_SUPPLY_STATUS_NOT_CHARGING
+            BatteryManager.BATTERY_STATUS_FULL -> POWER_SUPPLY_STATUS_FULL
+            else -> POWER_SUPPLY_STATUS_UNKNOWN
         }
 
-        val healthCode = event.getIntExtra(BatteryManager.EXTRA_HEALTH, BatteryManager.BATTERY_HEALTH_UNKNOWN)
-        val health = when (healthCode) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "good"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "overheat"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "dead"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "overvoltage"
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "unspecified_failure"
-            BatteryManager.BATTERY_HEALTH_COLD -> "cold"
-            else -> "unknown"
+        val health = when (event.getIntExtra(BatteryManager.EXTRA_HEALTH, -1)) {
+            BatteryManager.BATTERY_HEALTH_GOOD -> POWER_SUPPLY_HEALTH_GOOD
+            BatteryManager.BATTERY_HEALTH_OVERHEAT -> POWER_SUPPLY_HEALTH_OVERHEAT
+            BatteryManager.BATTERY_HEALTH_DEAD -> POWER_SUPPLY_HEALTH_DEAD
+            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> POWER_SUPPLY_HEALTH_OVERVOLTAGE
+            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> POWER_SUPPLY_HEALTH_UNSPEC_FAILURE
+            BatteryManager.BATTERY_HEALTH_COLD -> POWER_SUPPLY_HEALTH_COLD
+            else -> POWER_SUPPLY_HEALTH_UNKNOWN
         }
 
-        val present = event.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true)
-        val technologyRaw = event.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY) ?: ""
-        val technology = if (technologyRaw.isBlank()) "unknown" else technologyRaw.lowercase()
+        val technology = when (event.getStringExtra(BatteryManager.EXTRA_TECHNOLOGY)?.lowercase()) {
+            "nimh" -> POWER_SUPPLY_TECHNOLOGY_NIMH
+            "li-ion" -> POWER_SUPPLY_TECHNOLOGY_LION
+            "li-poly" -> POWER_SUPPLY_TECHNOLOGY_LIPO
+            "life" -> POWER_SUPPLY_TECHNOLOGY_LIFE
+            "nicd" -> POWER_SUPPLY_TECHNOLOGY_NICD
+            "limn" -> POWER_SUPPLY_TECHNOLOGY_LIMN
+            else -> POWER_SUPPLY_TECHNOLOGY_UNKNOWN
+        }
 
         val bm = context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
 
@@ -68,8 +98,24 @@ class Battery(
         val current = if (currentUa != Int.MIN_VALUE && currentUa != 0) currentUa * 1e-6f else Float.NaN
 
         return message(
-            SystemClock.elapsedRealtimeNanos(),
-            """"voltage":$voltage,"temperature":$temperature,"current":$current,"percentage":$percentage,"status":"$status","health":"$health","present":$present,"technology":"$technology""""
+            obj(
+                "header" to header(SystemClock.elapsedRealtimeNanos()),
+                "voltage" to voltage,
+                "temperature" to temperature,
+                "current" to current,
+                "charge" to Float.NaN,
+                "capacity" to Float.NaN,
+                "design_capacity" to Float.NaN,
+                "percentage" to percentage,
+                "power_supply_status" to status,
+                "power_supply_health" to health,
+                "power_supply_technology" to technology,
+                "present" to event.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true),
+                "cell_voltage" to FloatArray(0),
+                "cell_temperature" to FloatArray(0),
+                "location" to "",
+                "serial_number" to "",
+            )
         )
     }
 }

@@ -2,27 +2,24 @@ package com.androsid.sensors
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.androsid.bridge.Json
 import com.androsid.bridge.StreamServer
+import com.androsid.bridge.obj
 import java.io.File
 
 abstract class Sensor<T>(
     protected val context: Context,
     socket: File,
+    type: String,
 ) {
-
-    companion object {
-        private val bootToEpochNanos: Long =
-            System.currentTimeMillis() * 1_000_000L - SystemClock.elapsedRealtimeNanos()
-    }
 
     protected val tag: String = javaClass.simpleName
 
     protected open val permission: String? = null
 
-    private val server = StreamServer(socket)
+    private val server = StreamServer(socket, obj("type" to type).line())
 
     private var started = false
 
@@ -58,9 +55,5 @@ abstract class Sensor<T>(
         read(event)?.let(server::sendLine)
     }
 
-    protected fun header(elapsedRealtimeNanos: Long): String =
-        """{"stamp":${elapsedRealtimeNanos + bootToEpochNanos},"""
-
-    protected fun message(elapsedRealtimeNanos: Long, fields: String): ByteArray =
-        (header(elapsedRealtimeNanos) + fields + "}\n").toByteArray(Charsets.UTF_8)
+    protected fun message(json: Json): ByteArray = json.line()
 }

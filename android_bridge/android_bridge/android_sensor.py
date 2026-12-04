@@ -18,12 +18,15 @@ import socket
 import stat
 import threading
 
-from android_bridge.sensors import Sensor
+from android_bridge.message import fill
+from android_bridge.message import parse_type
+from android_bridge.message import read_type
 import rclpy
 from rclpy.lifecycle import Node as LifecycleNode
 from rclpy.lifecycle import TransitionCallbackReturn
 from rclpy.qos import QoSPolicyKind
 from rclpy.qos_overriding_options import QoSOverridingOptions
+from rosidl_runtime_py.utilities import get_message
 
 
 class AndroidSensor(LifecycleNode):
@@ -31,12 +34,13 @@ class AndroidSensor(LifecycleNode):
     def __init__(self):
         super().__init__('android_sensor')
 
-        self.declare_parameter('msg_type', '')
         self.declare_parameter('socket_path', '')
         self.declare_parameter('frame_id', '')
-        self.declare_parameter('topic', '')
 
-        self.sensor = None
+        self._type_name = None
+        self._msg_type = None
+        self._has_header = False
+        self._frame_id = ''
         self._pub = None
 
         self._stop = threading.Event()
@@ -47,20 +51,12 @@ class AndroidSensor(LifecycleNode):
         self._sock_lock = threading.Lock()
 
     def on_configure(self, state):
-        msg_type = self.get_parameter('msg_type').value
         self._sock_address = self.get_parameter('socket_path').value
-        frame_id = self.get_parameter('frame_id').value
-        topic = self.get_parameter('topic').value
+        self._frame_id = self.get_parameter('frame_id').value
 
-        required = (
-            ('msg_type', msg_type),
-            ('socket_path', self._sock_address),
-            ('topic', topic),
-        )
-        for name, value in required:
-            if not value:
-                self.get_logger().error(f'Parameter "{name}" is required')
-                return TransitionCallbackReturn.FAILURE
+        if not self._sock_address:
+            self.get_logger().error('Parameter "socket_path" is required')
+            return TransitionCallbackReturn.FAILURE
 
         try:
             is_socket = stat.S_ISSOCK(os.stat(self._sock_address).st_mode)
@@ -71,22 +67,22 @@ class AndroidSensor(LifecycleNode):
             return TransitionCallbackReturn.FAILURE
 
         try:
-            self.sensor = Sensor.for_type(msg_type, frame_id)
-        except (ValueError, ImportError, AttributeError) as e:
-            self.get_logger().error(f'"{msg_type}" is not a ROS message type: {e}')
-            return TransitionCallbackReturn.FAILURE
-        except KeyError:
-            supported = ', '.join(
-                f'{t.__module__.split(".")[0]}/msg/{t.__name__}' for t in Sensor.registry
-            )
-            self.get_logger().error(
-                f'No sensor converts to "{msg_type}". Supported: {supported}'
-            )
+            self._type_name = read_type(self._sock_address)
+        except (OSError, ValueError) as e:
+            self.get_logger().error(f'Could not read the message type from the device: {e}')
             return TransitionCallbackReturn.FAILURE
 
+        try:
+            self._msg_type = get_message(self._type_name)
+        except (ValueError, ImportError, AttributeError) as e:
+            self.get_logger().error(f'"{self._type_name}" is not a ROS message type: {e}')
+            return TransitionCallbackReturn.FAILURE
+
+        self._has_header = 'header' in self._msg_type.get_fields_and_field_types()
+
         self._pub = self.create_lifecycle_publisher(
-            self.sensor.msg_type,
-            topic,
+            self._msg_type,
+            '~/out',
             10,
             qos_overriding_options=QoSOverridingOptions(
                 policy_kinds=(
@@ -148,7 +144,8 @@ class AndroidSensor(LifecycleNode):
         if self._pub is not None:
             self.destroy_lifecycle_publisher(self._pub)
             self._pub = None
-        self.sensor = None
+        self._type_name = None
+        self._msg_type = None
 
     def _run(self):
         while not self._stop.is_set() and rclpy.ok():
@@ -180,6 +177,22 @@ class AndroidSensor(LifecycleNode):
 
     def _consume(self, sock):
         stream = sock.makefile('r', encoding='utf-8', newline='\n')
+
+        line = stream.readline()
+        if not line:
+            raise ConnectionError('Stream closed')
+        try:
+            announced = parse_type(line)
+        except ValueError as e:
+            self._fatal(str(e))
+            return
+        if announced != self._type_name:
+            self._fatal(
+                f'Device announces "{announced}" but the node was configured '
+                f'for "{self._type_name}"'
+            )
+            return
+
         while not self._stop.is_set():
             line = stream.readline()
             if not line:
@@ -198,14 +211,19 @@ class AndroidSensor(LifecycleNode):
                 continue
 
             try:
-                self._pub.publish(self.sensor.to_msg(sample))
-            except (KeyError, TypeError, ValueError) as e:
-                self.get_logger().fatal(
-                    f'Message format mismatch for {self.sensor.msg_type.__name__}: {e!r}'
-                )
-                self._stop.set()
-                self.executor.create_task(self.trigger_shutdown)
+                msg = fill(self._msg_type(), sample)
+            except ValueError as e:
+                self._fatal(f'Message format mismatch for {self._type_name}: {e}')
                 return
+
+            if self._has_header:
+                msg.header.frame_id = self._frame_id
+            self._pub.publish(msg)
+
+    def _fatal(self, reason):
+        self.get_logger().fatal(reason)
+        self._stop.set()
+        self.executor.create_task(self.trigger_shutdown)
 
 
 def main(args=None):
