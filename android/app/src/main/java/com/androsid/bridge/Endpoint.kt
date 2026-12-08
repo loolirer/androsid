@@ -17,7 +17,7 @@ abstract class Endpoint(
 
     protected open val permission: String? = null
 
-    protected val server = StreamServer(socket, obj("type" to type).line()) { line -> onLine(line) }
+    protected val server = StreamServer(socket, obj("type" to type).line())
 
     private var started = false
 
@@ -44,6 +44,4 @@ abstract class Endpoint(
     protected open fun onStart() {}
 
     protected open fun onStop() {}
-
-    protected open fun onLine(line: String) {}
 }

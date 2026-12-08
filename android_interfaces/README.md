@@ -12,12 +12,7 @@ Custom ROS 2 message and service definitions for the Androsid project.
 
 ## Public API
 
-### Services (`srv/`)
-
-| Service | Field | Type | Description |
-| --- | --- | --- | --- |
-| `SetTorch.srv`(Request) | `data` | `bool` | Request: `true` to turn the phone torch on, `false` to turn it off. |
-| `SetTorch.srv`(Response) | `success` | `bool` | Response: `true` if the command was successfully applied. |
+No interfaces are defined yet. Messages go in `msg/`, services in `srv/` and actions in `action/`, each listed in `rosidl_generate_interfaces` in `CMakeLists.txt`.
 
 ---
 
@@ -62,7 +57,7 @@ target_link_libraries(my_target "${cpp_typesupport_target}")
 Declare `android_interfaces` in `package.xml`, then import in your nodes:
 
 ```python
-from android_interfaces.srv import SetTorch
+from android_interfaces.msg import <Name>
 
 ```
 

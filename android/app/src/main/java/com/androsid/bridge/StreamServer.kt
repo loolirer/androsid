@@ -6,17 +6,14 @@ import android.net.LocalSocketAddress
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
-import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
-import java.io.InputStreamReader
 import java.io.OutputStream
 import kotlin.concurrent.thread
 
 class StreamServer(
     private val socketFile: File,
     private val greeting: ByteArray,
-    private val onCommandReceived: ((String) -> Unit)? = null
 ) {
 
     companion object {
@@ -82,13 +79,11 @@ class StreamServer(
         }
         Log.i(TAG, "$name: client connected")
 
+        // Only watches for the client going away
         thread(name = "androsid-reader-$name", isDaemon = true) {
             try {
-                val reader = BufferedReader(InputStreamReader(newClient.socket.inputStream, Charsets.UTF_8))
-                while (running) {
-                    val line = reader.readLine() ?: break
-                    if (line.isNotBlank()) onCommandReceived?.invoke(line)
-                }
+                val buffer = ByteArray(256)
+                while (running && newClient.socket.inputStream.read(buffer) >= 0) Unit
             } catch (e: Exception) {
                 if (running) {
                     Log.i(TAG, "$name: client read ended: ${e.message}")
