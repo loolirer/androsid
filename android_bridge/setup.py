@@ -22,8 +22,8 @@ setup(
     license='Apache-2.0',
     entry_points={
         'console_scripts': [
-            'android_sensor = android_bridge.android_sensor:main',
-            'android_actuator = android_bridge.android_actuator:main',
+            'android_out = android_bridge.android_out:main',
+            'android_in = android_bridge.android_in:main',
         ],
     },
     tests_require=['pytest'],

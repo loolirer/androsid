@@ -16,9 +16,6 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument
-from launch.conditions import IfCondition
-from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import LifecycleNode
 import yaml
 
@@ -33,7 +30,7 @@ REMAPPINGS = {
 }
 
 
-def _instances(executable, params_file, condition_arg):
+def _instances(executable, params_file):
     with open(params_file) as f:
         names = [key.lstrip('/') for key in yaml.safe_load(f)]
 
@@ -47,7 +44,6 @@ def _instances(executable, params_file, condition_arg):
             parameters=[params_file],
             remappings=REMAPPINGS.get(name, []),
             autostart=True,
-            condition=IfCondition(LaunchConfiguration(condition_arg)),
         )
         for name in names
     ]
@@ -56,30 +52,9 @@ def _instances(executable, params_file, condition_arg):
 def generate_launch_description():
     config_dir = os.path.join(get_package_share_directory('android_bridge'), 'config')
 
-    launch_sensors = DeclareLaunchArgument(
-        'launch_sensors',
-        default_value='true',
-        description='Launch the sensor nodes'
-    )
-    launch_actuators = DeclareLaunchArgument(
-        'launch_actuators',
-        default_value='true',
-        description='Launch the actuator nodes'
-    )
-
     return LaunchDescription(
         [
-            launch_actuators,
-            launch_sensors,
-            *_instances(
-                'android_sensor',
-                os.path.join(config_dir, 'android_sensors.yaml'),
-                'launch_sensors',
-            ),
-            *_instances(
-                'android_actuator',
-                os.path.join(config_dir, 'android_actuators.yaml'),
-                'launch_actuators',
-            ),
+            *_instances('android_out', os.path.join(config_dir, 'android_out.yaml')),
+            *_instances('android_in', os.path.join(config_dir, 'android_in.yaml')),
         ]
     )

@@ -1,4 +1,4 @@
-package com.androsid.sensors
+package com.androsid.devices
 
 import android.Manifest
 import android.content.Context
@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.util.Log
+import com.androsid.bridge.TopicOut
 import com.androsid.bridge.header
 import com.androsid.bridge.obj
 import java.io.File
@@ -17,7 +18,7 @@ class GPS(
     context: Context,
     socket: File,
     private val handler: Handler,
-) : Sensor<Location>(context, socket, "sensor_msgs/msg/NavSatFix") {
+) : TopicOut<Location>(context, socket, "sensor_msgs/msg/NavSatFix") {
 
     companion object {
         private const val LOCATION_PERIOD_MS = 1000L
@@ -72,23 +73,21 @@ class GPS(
         val vertical = event.verticalAccuracyMeters.toDouble().let { it * it }
             .takeIf { it != 0.0 } ?: horizontal
 
-        return message(
-            obj(
-                "header" to header(event.elapsedRealtimeNanos),
-                "status" to obj(
-                    "status" to STATUS_FIX,
-                    "service" to if (event.provider == LocationManager.GPS_PROVIDER) SERVICE_GPS else SERVICE_UNKNOWN,
-                ),
-                "latitude" to event.latitude,
-                "longitude" to event.longitude,
-                "altitude" to event.altitude,
-                "position_covariance" to doubleArrayOf(
-                    horizontal, 0.0, 0.0,
-                    0.0, horizontal, 0.0,
-                    0.0, 0.0, vertical,
-                ),
-                "position_covariance_type" to COVARIANCE_TYPE_APPROXIMATED,
-            )
-        )
+        return obj(
+            "header" to header(event.elapsedRealtimeNanos),
+            "status" to obj(
+                "status" to STATUS_FIX,
+                "service" to if (event.provider == LocationManager.GPS_PROVIDER) SERVICE_GPS else SERVICE_UNKNOWN,
+            ),
+            "latitude" to event.latitude,
+            "longitude" to event.longitude,
+            "altitude" to event.altitude,
+            "position_covariance" to doubleArrayOf(
+                horizontal, 0.0, 0.0,
+                0.0, horizontal, 0.0,
+                0.0, 0.0, vertical,
+            ),
+            "position_covariance_type" to COVARIANCE_TYPE_APPROXIMATED,
+        ).line()
     }
 }
