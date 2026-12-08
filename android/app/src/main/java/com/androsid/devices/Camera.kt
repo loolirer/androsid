@@ -7,7 +7,6 @@ import android.hardware.camera2.CameraCharacteristics
 import android.util.Log
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
-import androidx.camera.core.Camera as BoundCamera
 import androidx.camera.core.CameraInfo
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ConcurrentCamera
@@ -31,9 +30,6 @@ class Camera(
     private var started = false
     private var cameraProvider: ProcessCameraProvider? = null
     @Volatile private var streams: List<CameraStream> = emptyList()
-
-    val boundCameras: List<BoundCamera>
-        get() = streams.mapNotNull { it.camera }
 
     fun start() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
@@ -105,10 +101,7 @@ class Camera(
             )
         }
 
-        val concurrentCamera = provider.bindToLifecycle(singleConfigs)
-        concurrentCamera.cameras.forEachIndexed { index, cam ->
-            newStreams.getOrNull(index)?.camera = cam
-        }
+        provider.bindToLifecycle(singleConfigs)
         Log.i(TAG, "cameras bound: $names")
     }
 
@@ -132,7 +125,7 @@ class Camera(
         val stream = newStream(name)
         streams = listOf(stream)
 
-        stream.camera = provider.bindToLifecycle(lifecycleOwner, selector, stream.imageAnalysis)
+        provider.bindToLifecycle(lifecycleOwner, selector, stream.imageAnalysis)
         Log.i(TAG, "camera bound: $name")
     }
 

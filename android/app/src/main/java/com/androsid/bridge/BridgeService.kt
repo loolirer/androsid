@@ -10,7 +10,6 @@ import com.androsid.devices.Camera
 import com.androsid.devices.GPS
 import com.androsid.devices.IMU
 import com.androsid.devices.Magnetometer
-import com.androsid.devices.Torch
 import com.androsid.environment.ProotLauncher
 import java.io.File
 
@@ -47,7 +46,6 @@ class BridgeService : ForegroundService(
             Magnetometer(this, socket("mag"), handler),
             GPS(this, socket("gps"), handler),
             Battery(this, socket("battery"), handler),
-            Torch(this, socket("torch"), camera::boundCameras),
         )
 
         endpoints.forEach { it.start() }

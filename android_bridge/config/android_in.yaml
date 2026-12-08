@@ -1,3 +1,0 @@
-/android_torch:
-  ros__parameters:
-    socket_path: /run/androsid/torch.sock

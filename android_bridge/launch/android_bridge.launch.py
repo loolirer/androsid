@@ -26,7 +26,6 @@ REMAPPINGS = {
     'android_battery': [('~/out', 'battery_state')],
     'android_camera_front_0': [('~/out', 'camera/front_0/image_raw/compressed')],
     'android_camera_rear_0': [('~/out', 'camera/rear_0/image_raw/compressed')],
-    'android_torch': [('~/in', 'set_torch')],
 }
 
 
@@ -55,6 +54,5 @@ def generate_launch_description():
     return LaunchDescription(
         [
             *_instances('android_out', os.path.join(config_dir, 'android_out.yaml')),
-            *_instances('android_in', os.path.join(config_dir, 'android_in.yaml')),
         ]
     )

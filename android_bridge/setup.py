@@ -23,7 +23,6 @@ setup(
     entry_points={
         'console_scripts': [
             'android_out = android_bridge.android_out:main',
-            'android_in = android_bridge.android_in:main',
         ],
     },
     tests_require=['pytest'],

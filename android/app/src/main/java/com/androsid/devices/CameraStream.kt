@@ -8,7 +8,6 @@ import android.util.Base64
 import android.util.Log
 import com.androsid.bridge.TopicOut
 import com.androsid.bridge.header
-import androidx.camera.core.Camera as BoundCamera
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import java.io.ByteArrayOutputStream
@@ -35,8 +34,6 @@ class CameraStream(
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         .build()
         .also { it.setAnalyzer(executor) { image -> handleFrame(image) } }
-
-    @Volatile var camera: BoundCamera? = null
 
     override fun onStart() {}
 
