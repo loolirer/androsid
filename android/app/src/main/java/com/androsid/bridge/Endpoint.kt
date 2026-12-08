@@ -1,15 +1,13 @@
-package com.androsid.sensors
+package com.androsid.bridge
 
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.core.content.ContextCompat
-import com.androsid.bridge.Json
-import com.androsid.bridge.StreamServer
-import com.androsid.bridge.obj
 import java.io.File
 
-abstract class Sensor<T>(
+// One socket announcing one ROS type
+abstract class Endpoint(
     protected val context: Context,
     socket: File,
     type: String,
@@ -19,7 +17,7 @@ abstract class Sensor<T>(
 
     protected open val permission: String? = null
 
-    private val server = StreamServer(socket, obj("type" to type).line())
+    protected val server = StreamServer(socket, obj("type" to type).line()) { line -> onLine(line) }
 
     private var started = false
 
@@ -43,17 +41,9 @@ abstract class Sensor<T>(
         server.stop()
     }
 
-    protected abstract fun onStart()
+    protected open fun onStart() {}
 
-    protected abstract fun onStop()
+    protected open fun onStop() {}
 
-    // Turns one raw event into a wire line, or null when there is nothing to send
-    protected abstract fun read(event: T): ByteArray?
-
-    protected fun emit(event: T) {
-        if (!server.isConnected()) return
-        read(event)?.let(server::sendLine)
-    }
-
-    protected fun message(json: Json): ByteArray = json.line()
+    protected open fun onLine(line: String) {}
 }

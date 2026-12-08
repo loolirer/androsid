@@ -1,4 +1,4 @@
-package com.androsid.sensors
+package com.androsid.devices
 
 import android.content.Context
 import android.graphics.ImageFormat
@@ -6,6 +6,7 @@ import android.graphics.Rect
 import android.graphics.YuvImage
 import android.util.Base64
 import android.util.Log
+import com.androsid.bridge.TopicOut
 import com.androsid.bridge.header
 import androidx.camera.core.Camera as BoundCamera
 import androidx.camera.core.ImageAnalysis
@@ -19,7 +20,7 @@ class CameraStream(
     context: Context,
     socket: File,
     private val name: String,
-) : Sensor<ImageProxy>(context, socket, "sensor_msgs/msg/CompressedImage") {
+) : TopicOut<ImageProxy>(context, socket, "sensor_msgs/msg/CompressedImage") {
 
     companion object {
         private const val JPEG_QUALITY = 70

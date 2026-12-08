@@ -1,4 +1,4 @@
-package com.androsid.sensors
+package com.androsid.devices
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Handler
 import android.os.SystemClock
+import com.androsid.bridge.TopicOut
 import com.androsid.bridge.header
 import com.androsid.bridge.obj
 import java.io.File
@@ -15,7 +16,7 @@ class Battery(
     context: Context,
     socket: File,
     private val handler: Handler,
-) : Sensor<Intent>(context, socket, "sensor_msgs/msg/BatteryState") {
+) : TopicOut<Intent>(context, socket, "sensor_msgs/msg/BatteryState") {
 
     companion object {
         private const val POWER_SUPPLY_STATUS_UNKNOWN = 0
@@ -97,25 +98,23 @@ class Battery(
         val currentUa = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW) ?: 0
         val current = if (currentUa != Int.MIN_VALUE && currentUa != 0) currentUa * 1e-6f else Float.NaN
 
-        return message(
-            obj(
-                "header" to header(SystemClock.elapsedRealtimeNanos()),
-                "voltage" to voltage,
-                "temperature" to temperature,
-                "current" to current,
-                "charge" to Float.NaN,
-                "capacity" to Float.NaN,
-                "design_capacity" to Float.NaN,
-                "percentage" to percentage,
-                "power_supply_status" to status,
-                "power_supply_health" to health,
-                "power_supply_technology" to technology,
-                "present" to event.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true),
-                "cell_voltage" to FloatArray(0),
-                "cell_temperature" to FloatArray(0),
-                "location" to "",
-                "serial_number" to "",
-            )
-        )
+        return obj(
+            "header" to header(SystemClock.elapsedRealtimeNanos()),
+            "voltage" to voltage,
+            "temperature" to temperature,
+            "current" to current,
+            "charge" to Float.NaN,
+            "capacity" to Float.NaN,
+            "design_capacity" to Float.NaN,
+            "percentage" to percentage,
+            "power_supply_status" to status,
+            "power_supply_health" to health,
+            "power_supply_technology" to technology,
+            "present" to event.getBooleanExtra(BatteryManager.EXTRA_PRESENT, true),
+            "cell_voltage" to FloatArray(0),
+            "cell_temperature" to FloatArray(0),
+            "location" to "",
+            "serial_number" to "",
+        ).line()
     }
 }

@@ -1,4 +1,4 @@
-package com.androsid.sensors
+package com.androsid.devices
 
 import android.Manifest
 import android.content.Context

@@ -1,14 +1,17 @@
-package com.androsid.actuators
+package com.androsid.devices
 
+import android.content.Context
 import android.util.Log
 import androidx.camera.core.Camera
+import com.androsid.bridge.ServiceIn
 import org.json.JSONObject
 import java.io.File
 
 class Torch(
+    context: Context,
     socket: File,
     private val cameras: () -> List<Camera>,
-) : Actuator(socket, "android_interfaces/srv/SetTorch") {
+) : ServiceIn(context, socket, "android_interfaces/srv/SetTorch") {
 
     override fun handle(request: JSONObject) {
         val enabled = request.getBoolean("data")

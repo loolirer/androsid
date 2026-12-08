@@ -1,4 +1,4 @@
-package com.androsid.sensors
+package com.androsid.devices
 
 import android.content.Context
 import android.hardware.Sensor as HardwareSensor
@@ -7,6 +7,7 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.Handler
 import android.util.Log
+import com.androsid.bridge.TopicOut
 import com.androsid.bridge.diagonal
 import com.androsid.bridge.flu
 import com.androsid.bridge.header
@@ -18,7 +19,7 @@ class IMU(
     context: Context,
     socket: File,
     private val handler: Handler,
-) : Sensor<SensorEvent>(context, socket, "sensor_msgs/msg/Imu") {
+) : TopicOut<SensorEvent>(context, socket, "sensor_msgs/msg/Imu") {
 
     companion object {
         private const val SENSOR_PERIOD_US = 5000
@@ -66,16 +67,14 @@ class IMU(
     }
 
     override fun read(event: SensorEvent): ByteArray? = lastAccel?.let { accel ->
-        message(
-            obj(
-                "header" to header(event.timestamp),
-                "orientation" to quaternion(0.0, 0.0, 0.0, 1.0),
-                "orientation_covariance" to NO_ORIENTATION,
-                "angular_velocity" to flu(event.values),
-                "angular_velocity_covariance" to diagonal(GYRO_VARIANCE),
-                "linear_acceleration" to flu(accel),
-                "linear_acceleration_covariance" to diagonal(ACCEL_VARIANCE),
-            )
-        )
+        obj(
+            "header" to header(event.timestamp),
+            "orientation" to quaternion(0.0, 0.0, 0.0, 1.0),
+            "orientation_covariance" to NO_ORIENTATION,
+            "angular_velocity" to flu(event.values),
+            "angular_velocity_covariance" to diagonal(GYRO_VARIANCE),
+            "linear_acceleration" to flu(accel),
+            "linear_acceleration_covariance" to diagonal(ACCEL_VARIANCE),
+        ).line()
     }
 }
