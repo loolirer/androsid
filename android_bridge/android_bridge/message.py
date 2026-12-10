@@ -16,7 +16,6 @@ import array
 import base64
 import binascii
 import json
-import socket
 
 from rosidl_parser.definition import AbstractGenericString
 from rosidl_parser.definition import AbstractNestedType
@@ -49,26 +48,23 @@ class FieldMismatch(ValueError):
         super().__init__(f'{path or "<message>"}: {reason}')
 
 
-def read_type(sock_path, timeout=2.0):
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-        sock.settimeout(timeout)
-        sock.connect(sock_path)
-        with sock.makefile('r', encoding='utf-8', newline='\n') as stream:
-            return parse_type(stream.readline())
+def read_type(sock_path):
+    with open(f'{sock_path}.type', encoding='utf-8') as f:
+        return parse_type(f.read())
 
 
 def parse_type(line):
     try:
-        announce = json.loads(line)
+        declared = json.loads(line)
     except ValueError:
-        announce = None
+        declared = None
     if (
-        not isinstance(announce, dict)
-        or set(announce) != {'type'}
-        or not isinstance(announce['type'], str)
+        not isinstance(declared, dict)
+        or set(declared) != {'type'}
+        or not isinstance(declared['type'], str)
     ):
-        raise ValueError(f'Expected a type announce, got {line.strip()[:80]!r}')
-    return announce['type']
+        raise ValueError(f'Expected a type declaration, got {line.strip()[:80]!r}')
+    return declared['type']
 
 
 def fill(msg, data, path=''):

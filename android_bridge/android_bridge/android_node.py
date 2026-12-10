@@ -15,22 +15,14 @@
 import socket
 import threading
 
-from android_bridge.message import parse_type
 from android_bridge.message import read_type
 import rclpy
+from rclpy.impl.implementation_singleton import rclpy_implementation as _rclpy
 from rclpy.lifecycle import Node as LifecycleNode
 from rclpy.lifecycle import TransitionCallbackReturn
 
 
 class AndroidNode(LifecycleNode):
-    """
-    Lifecycle node bound to one device socket that announces its ROS type.
-
-    Subclasses implement:
-      _create_interface(type_name): create the ROS entity, raising on an unusable type
-      _destroy_interface()
-      _on_connection(stream): serve one connection after its announce was verified
-    """
 
     def __init__(self, node_name):
         super().__init__(node_name)
@@ -56,7 +48,7 @@ class AndroidNode(LifecycleNode):
         try:
             self._type_name = read_type(self._sock_address)
         except (OSError, ValueError) as e:
-            self.get_logger().error(f'Could not read the type from the device: {e}')
+            self.get_logger().error(f'Could not read the device type: {e}')
             return TransitionCallbackReturn.FAILURE
 
         try:
@@ -69,14 +61,25 @@ class AndroidNode(LifecycleNode):
         return TransitionCallbackReturn.SUCCESS
 
     def on_activate(self, state):
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            sock.connect(self._sock_address)
+        except OSError as e:
+            sock.close()
+            self.get_logger().error(f'Could not connect to the device: {e}')
+            return TransitionCallbackReturn.FAILURE
+
         ret = super().on_activate(state)
         if ret != TransitionCallbackReturn.SUCCESS:
+            sock.close()
             return ret
 
         self._stop.clear()
-        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._sock = sock
+        self._thread = threading.Thread(target=self._run, args=(sock,), daemon=True)
         self._thread.start()
 
+        self.get_logger().info('Bridge connected!')
         return TransitionCallbackReturn.SUCCESS
 
     def on_deactivate(self, state):
@@ -116,52 +119,28 @@ class AndroidNode(LifecycleNode):
         self._destroy_interface()
         self._type_name = None
 
-    def _run(self):
-        while not self._stop.is_set() and rclpy.ok():
-            sock = None
-            try:
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.connect(self._sock_address)
-                with self._sock_lock:
-                    if self._stop.is_set():
-                        break
-                    self._sock = sock
-                self.get_logger().info('Bridge connected!')
-
-                with sock.makefile('r', encoding='utf-8', newline='\n') as stream:
-                    if self._verify_announce(stream):
-                        self._on_connection(stream)
-
-            except OSError as e:
-                if self._stop.is_set():
-                    break
-                self.get_logger().warn(
-                    f'Socket error: {e}; retrying...', throttle_duration_sec=5.0
-                )
-                self._stop.wait(1.0)
-
-            finally:
-                with self._sock_lock:
-                    if self._sock is sock:
-                        self._sock = None
-                if sock is not None:
-                    sock.close()
-
-    def _verify_announce(self, stream):
-        line = stream.readline()
-        if not line:
-            raise ConnectionError('Stream closed')
+    def _run(self, sock):
         try:
-            announced = parse_type(line)
-            if announced != self._type_name:
-                raise ValueError(
-                    f'Device announces "{announced}" but the node was configured '
-                    f'for "{self._type_name}"'
-                )
-        except ValueError as e:
-            self._fatal(str(e))
-            return False
-        return True
+            with sock.makefile('r', encoding='utf-8', newline='\n') as stream:
+                self._on_connection(stream)
+        except Exception as e:
+            if not self._stop.is_set():
+                self.get_logger().error(f'Connection to the device lost: {e}')
+        finally:
+            with self._sock_lock:
+                lost = not self._stop.is_set()
+                if self._sock is sock:
+                    self._sock = None
+            sock.close()
+
+        if lost:
+            self.executor.create_task(self._deactivate_on_loss)
+
+    def _deactivate_on_loss(self):
+        try:
+            self.trigger_deactivate()
+        except _rclpy.RCLError:
+            pass
 
     def _fatal(self, reason):
         self.get_logger().fatal(reason)
