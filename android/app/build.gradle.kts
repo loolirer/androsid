@@ -1,11 +1,36 @@
+import javax.inject.Inject
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
 
+abstract class BuildProot @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:Input
+    abstract val ndkVersion: Property<String>
+
+    @get:Internal
+    abstract val ndkDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        exec.exec {
+            environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.absolutePath)
+            commandLine("bash", script.get().asFile.absolutePath, outputDir.get().asFile.absolutePath)
+        }
+    }
+}
+
 android {
     namespace = "com.androsid"
     compileSdk = 35
+    ndkVersion = "29.0.14206865"
 
     defaultConfig {
         applicationId = "com.androsid"
@@ -39,6 +64,17 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+val buildProot = tasks.register<BuildProot>("buildProot") {
+    script.set(rootProject.layout.projectDirectory.file("proot/build.sh"))
+    ndkVersion.set(android.ndkVersion)
+    ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
+    outputDir.set(layout.buildDirectory.dir("proot"))
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.jniLibs?.addGeneratedSourceDirectory(buildProot, BuildProot::outputDir)
 }
 
 dependencies {
