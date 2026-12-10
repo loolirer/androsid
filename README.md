@@ -42,28 +42,22 @@ ssh -p 8022 root@<phone-ip>
 And launch the bridge:
 
 ```bash
-ros2 launch android_bridge mobile_sensors.launch.py
+ros2 launch android_bridge android_bridge.launch.py
 ```
 
 ## Usage
 
-If everything is working correctly, the bridge node should be publishing on the topics below:
-
-- `/imu/data_raw`
-- `/imu/mag`
-- `/gps/fix`
-- `/camera/<name>/image_raw/compressed` for each name in the `camera_names` parameter
-- `/battery_state`
-
-And serves the following service:
-
-- `/set_torch`
+If everything is working correctly, there is one `android_out` lifecycle node per sensor publishing
+its topic. See [`android_bridge`](android_bridge/README.md) for the full list of nodes and topics,
+and for managing each node's lifecycle.
 
 ## Customization
 
 To adjust usage to your preference, modify:
 
-- **`android_bridge/config/mobile_sensors.yaml`** sets each topic's QoS profile.
+- **`android_bridge/config/android_out.yaml`** defines the nodes: one block per node, with its
+  socket, frame and QoS profile. The launch file starts one node per block, and its `REMAPPINGS`
+  dict sets each topic name.
 - **`docker/entrypoint.sh`** runs on boot; by default it starts the bridge and `sshd`. Edit it to
   change what auto-starts.
 - **`docker/ros2.sh`** (`/etc/profile.d/ros2.sh` in the rootfs) sources the ROS 2 workspace overlay

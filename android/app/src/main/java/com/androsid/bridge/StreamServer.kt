@@ -1,4 +1,4 @@
-package com.androsid
+package com.androsid.bridge
 
 import android.net.LocalServerSocket
 import android.net.LocalSocket
@@ -6,22 +6,25 @@ import android.net.LocalSocketAddress
 import android.system.Os
 import android.system.OsConstants
 import android.util.Log
-import java.io.BufferedReader
 import java.io.File
 import java.io.IOException
-import java.io.InputStreamReader
 import java.io.OutputStream
 import kotlin.concurrent.thread
 
 class StreamServer(
     private val socketFile: File,
-    private val onCommandReceived: ((String) -> Unit)? = null
+    private val type: ByteArray,
+    private val onConnected: () -> Unit = {},
+    private val onDisconnected: () -> Unit = {},
 ) {
 
     companion object {
         private const val TAG = "StreamServer"
         private const val RETRY_DELAY_MS = 1000L
     }
+
+    private val name = socketFile.name
+    private val typeFile = File(socketFile.path + ".type")
 
     private class Client(val socket: LocalSocket) {
         val out: OutputStream = socket.outputStream
@@ -34,52 +37,66 @@ class StreamServer(
     fun start() {
         if (running) return
         running = true
-        thread(name = "androsid-accept", isDaemon = true) {
+        var acceptor: LocalServerSocket? = try {
+            listen()
+        } catch (e: Exception) {
+            Log.e(TAG, "$name: could not listen", e)
+            closeListener()
+            null
+        }
+        thread(name = "androsid-accept-$name", isDaemon = true) {
             while (running) {
                 try {
-                    bindListener().use { listener ->
-                        server = listener
-                        Log.i(TAG, "listening on '${socketFile.absolutePath}'")
-                        val acceptor = LocalServerSocket(listener.fileDescriptor)
-                        while (running) {
-                            val sock = acceptor.accept()
-                            if (!running) {
-                                sock.close()
-                                break
-                            }
-                            serve(Client(sock))
+                    val current = acceptor ?: listen()
+                    acceptor = null
+                    while (running) {
+                        val sock = current.accept()
+                        if (!running) {
+                            sock.close()
+                            break
                         }
+                        serve(Client(sock))
                     }
                 } catch (e: Exception) {
                     if (running) {
-                        Log.e(TAG, "accept loop died", e)
+                        Log.e(TAG, "$name: accept loop died", e)
                         Thread.sleep(RETRY_DELAY_MS)
                     }
+                } finally {
+                    closeListener()
                 }
             }
         }
+    }
+
+    private fun listen(): LocalServerSocket {
+        val listener = bindListener()
+        server = listener
+        val acceptor = LocalServerSocket(listener.fileDescriptor)
+        typeFile.writeBytes(type)
+        Log.i(TAG, "listening on '${socketFile.absolutePath}'")
+        return acceptor
     }
 
     private fun serve(newClient: Client) {
         val previous = synchronized(this) {
             client.also { client = newClient }
         }
-        previous?.let {
-            Log.i(TAG, "replacing previous client")
-            dropClient(it)
+        if (previous != null) {
+            Log.i(TAG, "$name: replacing previous client")
+            dropClient(previous)
         }
-        Log.i(TAG, "client connected")
+        Log.i(TAG, "$name: client connected")
+        if (previous == null) onConnected()
 
-        thread(name = "androsid-reader", isDaemon = true) {
+        // Only watches for the client going away
+        thread(name = "androsid-reader-$name", isDaemon = true) {
             try {
-                val reader = BufferedReader(InputStreamReader(newClient.socket.inputStream, Charsets.UTF_8))
-                while (running) {
-                    val line = reader.readLine() ?: break
-                    if (line.isNotBlank()) onCommandReceived?.invoke(line)
-                }
+                val buffer = ByteArray(256)
+                while (running && newClient.socket.inputStream.read(buffer) >= 0) Unit
             } catch (e: Exception) {
                 if (running) {
-                    Log.i(TAG, "client read ended: ${e.message}")
+                    Log.i(TAG, "$name: client read ended: ${e.message}")
                 }
             } finally {
                 dropClient(newClient)
@@ -95,21 +112,27 @@ class StreamServer(
         }
     }
 
-    fun stop() {
-        running = false
+    private fun closeListener() {
         server?.let { srv ->
             try { Os.shutdown(srv.fileDescriptor, OsConstants.SHUT_RDWR) } catch (_: Exception) {}
             try { srv.close() } catch (_: Exception) {}
         }
         server = null
+    }
+
+    fun stop() {
+        running = false
+        closeListener()
+        typeFile.delete()
         socketFile.delete()
         client?.let { dropClient(it) }
     }
 
     fun isConnected(): Boolean = client != null
 
-    fun send(json: String) =
-        sendLine((json + "\n").toByteArray(Charsets.UTF_8))
+    fun disconnect() {
+        client?.let { dropClient(it) }
+    }
 
     fun sendLine(line: ByteArray) {
         val c = client ?: return
@@ -120,17 +143,18 @@ class StreamServer(
         try {
             synchronized(c) { c.out.write(line) }
         } catch (e: IOException) {
-            Log.i(TAG, "client dropped: ${e.message}")
+            Log.i(TAG, "$name: client dropped: ${e.message}")
             dropClient(c)
         }
     }
 
     private fun dropClient(c: Client) {
-        synchronized(this) {
-            if (client === c) client = null
+        val cleared = synchronized(this) {
+            (client === c).also { if (it) client = null }
         }
         try { c.socket.shutdownInput() } catch (_: Exception) {}
         try { c.socket.shutdownOutput() } catch (_: Exception) {}
         try { c.socket.close() } catch (_: Exception) {}
+        if (cleared) onDisconnected()
     }
 }

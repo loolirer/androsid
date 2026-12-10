@@ -1,0 +1,71 @@
+/android_imu:
+  ros__parameters:
+    socket_path: /run/androsid/imu.sock
+    frame_id: imu_link
+    qos_overrides:
+      /imu/data_raw:
+        publisher:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+
+/android_mag:
+  ros__parameters:
+    socket_path: /run/androsid/mag.sock
+    frame_id: imu_link
+    qos_overrides:
+      /imu/mag:
+        publisher:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+
+/android_gps:
+  ros__parameters:
+    socket_path: /run/androsid/gps.sock
+    frame_id: gps_link
+    qos_overrides:
+      /gps/fix:
+        publisher:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 5
+
+/android_battery:
+  ros__parameters:
+    socket_path: /run/androsid/battery.sock
+    frame_id: battery_link
+    qos_overrides:
+      /battery_state:
+        publisher:
+          reliability: reliable
+          durability: transient_local
+          history: keep_last
+          depth: 1
+
+/android_camera_front_0:
+  ros__parameters:
+    socket_path: /run/androsid/camera_front_0.sock
+    frame_id: camera_front_0_optical_frame
+    qos_overrides:
+      /camera/front_0/image_raw/compressed:
+        publisher:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
+
+/android_camera_rear_0:
+  ros__parameters:
+    socket_path: /run/androsid/camera_rear_0.sock
+    frame_id: camera_rear_0_optical_frame
+    qos_overrides:
+      /camera/rear_0/image_raw/compressed:
+        publisher:
+          reliability: best_effort
+          durability: volatile
+          history: keep_last
+          depth: 5
