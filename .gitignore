@@ -36,3 +36,5 @@ google-services.json
 
 # Cache files
 __pycache__/
+# PRoot build sources and trees
+android/proot/work/
