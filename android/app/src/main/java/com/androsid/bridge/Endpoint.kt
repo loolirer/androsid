@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import java.io.File
 
-// One socket announcing one ROS type
 abstract class Endpoint(
     protected val context: Context,
     socket: File,

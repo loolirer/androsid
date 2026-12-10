@@ -23,7 +23,6 @@ from rosidl_runtime_py.utilities import get_message
 
 
 class AndroidOut(AndroidNode):
-    """Publishes the device's messages on a topic."""
 
     def __init__(self):
         super().__init__('android_out')

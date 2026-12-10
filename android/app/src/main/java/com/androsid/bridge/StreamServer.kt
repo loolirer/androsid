@@ -13,7 +13,7 @@ import kotlin.concurrent.thread
 
 class StreamServer(
     private val socketFile: File,
-    private val greeting: ByteArray,
+    private val type: ByteArray,
 ) {
 
     companion object {
@@ -22,6 +22,7 @@ class StreamServer(
     }
 
     private val name = socketFile.name
+    private val typeFile = File(socketFile.path + ".type")
 
     private class Client(val socket: LocalSocket) {
         val out: OutputStream = socket.outputStream
@@ -39,8 +40,9 @@ class StreamServer(
                 try {
                     bindListener().use { listener ->
                         server = listener
-                        Log.i(TAG, "listening on '${socketFile.absolutePath}'")
                         val acceptor = LocalServerSocket(listener.fileDescriptor)
+                        typeFile.writeBytes(type)
+                        Log.i(TAG, "listening on '${socketFile.absolutePath}'")
                         while (running) {
                             val sock = acceptor.accept()
                             if (!running) {
@@ -61,15 +63,6 @@ class StreamServer(
     }
 
     private fun serve(newClient: Client) {
-        // Written before the client is published so no data line can precede it
-        try {
-            newClient.out.write(greeting)
-        } catch (e: IOException) {
-            Log.i(TAG, "$name: greeting failed: ${e.message}")
-            dropClient(newClient)
-            return
-        }
-
         val previous = synchronized(this) {
             client.also { client = newClient }
         }
@@ -109,6 +102,7 @@ class StreamServer(
             try { srv.close() } catch (_: Exception) {}
         }
         server = null
+        typeFile.delete()
         socketFile.delete()
         client?.let { dropClient(it) }
     }

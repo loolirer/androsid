@@ -18,10 +18,10 @@ The core logic is partitioned across the following modules:
   Generic, strict conversion from ROS-shaped JSON to a ROS message, driven by the message definition installed in the environment. Every field must be present, unknown fields are rejected, and fixed array lengths and integer ranges are checked. `uint8[]` fields are carried as Base64 strings. Errors name the offending field (`angular_velocity.z: missing field`).
 
 * **`android_bridge/android_node.py`**:
-  Base lifecycle node (`AndroidNode`) for the relays. On configure it reads the type the device announces and creates the ROS interface for it. On activate it connects, verifies the announce on every (re)connection and hands the stream to the relay; on deactivate it disconnects. The device only encodes a channel while a client is connected, so an inactive node stops that work on the phone.
+  Base lifecycle node (`AndroidNode`) for the relays. On configure it reads the type the device declares for the socket and creates the ROS interface for it. On activate it connects, failing the transition if the device is unreachable, and hands the stream to the relay; on deactivate it disconnects. Active means connected: if the connection is lost, the node deactivates itself instead of retrying, and it is reactivated through its lifecycle. The device only encodes a channel while a client is connected, so an inactive node stops that work on the phone.
 
 * **`android_bridge/android_out.py`**:
-  Device → ROS relay (`AndroidOut`). Publishes every line as the announced message type on `~/out`, overwriting `header.frame_id` with its parameter. A line that does not match the definition is fatal and shuts the node down.
+  Device → ROS relay (`AndroidOut`). Publishes every line as the declared message type on `~/out`, overwriting `header.frame_id` with its parameter. A line that does not match the definition is fatal and shuts the node down.
 
 * **`launch/android_bridge.launch.py`**:
   Starts one node instance per top-level block in the YAML config and configures and activates each one.
@@ -46,14 +46,19 @@ Instances started by `android_bridge.launch.py`, configured in `config/android_o
 | `android_camera_front_0` | `sensor_msgs/msg/CompressedImage` | `camera_front_0.sock` | `camera_front_0_optical_frame` | `/camera/front_0/image_raw/compressed` |
 | `android_camera_rear_0` | `sensor_msgs/msg/CompressedImage` | `camera_rear_0.sock` | `camera_rear_0_optical_frame` | `/camera/rear_0/image_raw/compressed` |
 
-Sockets live under `/run/androsid/`. The type is announced by the device; the topic name comes from the remappings in the launch file.
+Sockets live under `/run/androsid/`. The type is declared by the device; the topic name comes from the remappings in the launch file.
 
 ### Wire Protocol
 
-Each socket carries newline-delimited JSON. The device writes the type first, then one message per line, shaped exactly like the ROS definition:
+The device declares each socket's type in a file beside it, `<socket>.type`, which exists exactly as long as the socket is listening:
 
 ```
 {"type":"sensor_msgs/msg/Imu"}
+```
+
+The socket carries newline-delimited JSON, one message per line, shaped exactly like the ROS definition:
+
+```
 {"header":{"stamp":{"sec":1732150000,"nanosec":12345},"frame_id":""},"orientation":{...},...}
 ```
 
@@ -61,7 +66,7 @@ Each socket carries newline-delimited JSON. The device writes the type first, th
 
 | Parameter | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
-| `socket_path` | `string` | *required* | UNIX socket the device streams this channel on. Configure fails if it does not exist. |
+| `socket_path` | `string` | *required* | UNIX socket the device streams this channel on. Configure fails if its type file does not exist. |
 | `frame_id` | `string` | `''` | Frame ID stamped in message headers. |
 
 ### Adding a channel
