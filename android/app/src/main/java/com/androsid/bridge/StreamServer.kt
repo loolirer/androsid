@@ -41,7 +41,7 @@ class StreamServer(
                     bindListener().use { listener ->
                         server = listener
                         val acceptor = LocalServerSocket(listener.fileDescriptor)
-                        writeTypeFile()
+                        typeFile.writeBytes(type)
                         Log.i(TAG, "listening on '${socketFile.absolutePath}'")
                         while (running) {
                             val sock = acceptor.accept()
@@ -93,12 +93,6 @@ class StreamServer(
         return LocalSocket(LocalSocket.SOCKET_STREAM).apply {
             bind(LocalSocketAddress(socketFile.absolutePath, LocalSocketAddress.Namespace.FILESYSTEM))
         }
-    }
-
-    private fun writeTypeFile() {
-        val tmp = File(typeFile.path + ".tmp")
-        tmp.writeBytes(type)
-        if (!tmp.renameTo(typeFile)) throw IOException("could not write '${typeFile.path}'")
     }
 
     fun stop() {
