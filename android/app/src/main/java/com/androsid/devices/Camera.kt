@@ -8,15 +8,11 @@ import android.util.Log
 import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraInfo
-import androidx.camera.core.CameraSelector
-import androidx.camera.core.ConcurrentCamera
-import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
 
-// Binds the physical cameras together through CameraX and runs one CameraStream per camera
 class Camera(
     private val context: Context,
     private val socketDir: File,
@@ -27,9 +23,12 @@ class Camera(
         private const val TAG = "Camera"
     }
 
+    private val mainExecutor = ContextCompat.getMainExecutor(context)
+
     private var started = false
     private var cameraProvider: ProcessCameraProvider? = null
-    @Volatile private var streams: List<CameraStream> = emptyList()
+    private var streams: List<CameraStream> = emptyList()
+    private var owner: CameraStream? = null
 
     fun start() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
@@ -46,96 +45,84 @@ class Camera(
 
             try {
                 val provider = future.get().also { cameraProvider = it }
-
-                // CameraX supports binding at most 2 cameras concurrently
-                // https://developer.android.com/reference/androidx/camera/core/ConcurrentCamera
-                val combos = provider.availableConcurrentCameraInfos
-
-                if (combos.isNotEmpty()) {
-                    bindConcurrentCombo(provider, combos[0])
-                } else {
-                    Log.w(TAG, "device does not support concurrent camera streaming, " +
-                        "falling back to a single camera")
-                    bindSingleCamera(provider)
-                }
+                streams = createStreams(provider.availableCameraInfos)
+                Log.i(TAG, "cameras available: ${streams.map { it.name }}")
             } catch (e: Exception) {
                 Log.e(TAG, "failed to start cameras", e)
             }
-        }, ContextCompat.getMainExecutor(context))
+        }, mainExecutor)
     }
 
     fun stop() {
         if (!started) return
         started = false
+        owner = null
+        cameraProvider?.unbindAll()
         streams.forEach { it.stop() }
         streams = emptyList()
+    }
+
+    private fun createStreams(infos: List<CameraInfo>): List<CameraStream> {
+        val counts = mutableMapOf<String, Int>()
+        return infos
+            .sortedWith(compareBy({ cameraIdOf(it).toIntOrNull() ?: Int.MAX_VALUE }, { cameraIdOf(it) }))
+            .map { info ->
+                val facing = facingName(info)
+                val index = counts.getOrDefault(facing, 0).also { counts[facing] = it + 1 }
+                val name = "${facing}_$index"
+                CameraStream(
+                    context,
+                    File(socketDir, "camera_$name.sock"),
+                    name,
+                    info.cameraSelector,
+                    onClaim = { stream -> mainExecutor.execute { claim(stream) } },
+                    onRelease = { stream -> mainExecutor.execute { release(stream) } },
+                ).also { it.start() }
+            }
+    }
+
+    private fun claim(stream: CameraStream) {
+        val provider = cameraProvider ?: return
+        if (!started || owner === stream || !stream.connected) return
+
+        val previous = owner
+        owner = stream
+        previous?.disconnect()
+
+        try {
+            provider.unbindAll()
+            provider.bindToLifecycle(lifecycleOwner, stream.selector, stream.imageAnalysis)
+            Log.i(TAG, "camera '${stream.name}' in use")
+        } catch (e: Exception) {
+            Log.e(TAG, "failed to bind camera '${stream.name}'", e)
+            owner = null
+            stream.disconnect()
+        }
+    }
+
+    private fun release(stream: CameraStream) {
+        if (owner !== stream) return
+        owner = null
         cameraProvider?.unbindAll()
+        Log.i(TAG, "camera '${stream.name}' released")
     }
 
-    private fun newStream(name: String): CameraStream =
-        CameraStream(context, File(socketDir, "camera_$name.sock"), name).also { it.start() }
-
-    private fun bindConcurrentCombo(provider: ProcessCameraProvider, combo: List<CameraInfo>) {
-        Log.i(TAG, "using first reported combo: ${combo.size} camera(s)")
-
-        var frontCount = 0
-        var rearCount = 0
-        val names = combo.map { info ->
-            when (lensFacingOf(info)) {
-                CameraSelector.LENS_FACING_FRONT -> "front_${frontCount++}"
-                CameraSelector.LENS_FACING_BACK -> "rear_${rearCount++}"
-
-                // When hardware fails to report any of the cameras
-                else -> "camera_0"
-            }
+    private fun facingName(info: CameraInfo): String =
+        when (characteristic(info, CameraCharacteristics.LENS_FACING)) {
+            CameraCharacteristics.LENS_FACING_FRONT -> "front"
+            CameraCharacteristics.LENS_FACING_BACK -> "rear"
+            else -> "external"
         }
-
-        val newStreams = names.map { newStream(it) }
-        streams = newStreams
-
-        val singleConfigs = combo.mapIndexed { index, info ->
-            ConcurrentCamera.SingleCameraConfig(
-                info.cameraSelector,
-                UseCaseGroup.Builder().addUseCase(newStreams[index].imageAnalysis).build(),
-                lifecycleOwner
-            )
-        }
-
-        provider.bindToLifecycle(singleConfigs)
-        Log.i(TAG, "cameras bound: $names")
-    }
-
-    private fun bindSingleCamera(provider: ProcessCameraProvider) {
-        val backSelector = CameraSelector.Builder()
-            .requireLensFacing(CameraSelector.LENS_FACING_BACK)
-            .build()
-        val frontSelector = CameraSelector.Builder()
-            .requireLensFacing(CameraSelector.LENS_FACING_FRONT)
-            .build()
-
-        val (selector, name) = when {
-            provider.hasCamera(backSelector) -> backSelector to "rear_0"
-            provider.hasCamera(frontSelector) -> frontSelector to "front_0"
-            else -> {
-                Log.w(TAG, "no usable camera found on this device, camera streaming disabled")
-                return
-            }
-        }
-
-        val stream = newStream(name)
-        streams = listOf(stream)
-
-        provider.bindToLifecycle(lifecycleOwner, selector, stream.imageAnalysis)
-        Log.i(TAG, "camera bound: $name")
-    }
 
     @OptIn(ExperimentalCamera2Interop::class)
-    private fun lensFacingOf(info: CameraInfo): Int? {
+    private fun cameraIdOf(info: CameraInfo): String = Camera2CameraInfo.from(info).cameraId
+
+    @OptIn(ExperimentalCamera2Interop::class)
+    private fun <T> characteristic(info: CameraInfo, key: CameraCharacteristics.Key<T>): T? {
         return try {
-            Camera2CameraInfo.from(info)
-                .getCameraCharacteristic(CameraCharacteristics.LENS_FACING)
+            Camera2CameraInfo.from(info).getCameraCharacteristic(key)
         } catch (e: Exception) {
-            Log.w(TAG, "could not read lens facing", e)
+            Log.w(TAG, "could not read $key", e)
             null
         }
     }

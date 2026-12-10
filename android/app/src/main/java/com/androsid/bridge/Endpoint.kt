@@ -16,7 +16,12 @@ abstract class Endpoint(
 
     protected open val permission: String? = null
 
-    protected val server = StreamServer(socket, obj("type" to type).line())
+    protected val server = StreamServer(
+        socket,
+        obj("type" to type).line(),
+        onConnected = { onConnected() },
+        onDisconnected = { onDisconnected() },
+    )
 
     private var started = false
 
@@ -40,7 +45,13 @@ abstract class Endpoint(
         server.stop()
     }
 
+    fun disconnect() = server.disconnect()
+
     protected open fun onStart() {}
 
     protected open fun onStop() {}
+
+    protected open fun onConnected() {}
+
+    protected open fun onDisconnected() {}
 }

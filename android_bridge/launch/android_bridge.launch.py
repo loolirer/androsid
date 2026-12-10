@@ -19,13 +19,31 @@ from launch import LaunchDescription
 from launch_ros.actions import LifecycleNode
 import yaml
 
-REMAPPINGS = {
-    'android_imu': [('~/out', 'imu/data_raw')],
-    'android_mag': [('~/out', 'imu/mag')],
-    'android_gps': [('~/out', 'gps/fix')],
-    'android_battery': [('~/out', 'battery_state')],
-    'android_camera_front_0': [('~/out', 'camera/front_0/image_raw/compressed')],
-    'android_camera_rear_0': [('~/out', 'camera/rear_0/image_raw/compressed')],
+NODES = {
+    'android_imu': {
+        'remappings': [('~/out', 'imu/data_raw')],
+        'autostart': True,
+    },
+    'android_mag': {
+        'remappings': [('~/out', 'imu/mag')],
+        'autostart': True,
+    },
+    'android_gps': {
+        'remappings': [('~/out', 'gps/fix')],
+        'autostart': True,
+    },
+    'android_battery': {
+        'remappings': [('~/out', 'battery_state')],
+        'autostart': True,
+    },
+    'android_camera_front_0': {
+        'remappings': [('~/out', 'camera/front_0/image_raw/compressed')],
+        'autostart': False,
+    },
+    'android_camera_rear_0': {
+        'remappings': [('~/out', 'camera/rear_0/image_raw/compressed')],
+        'autostart': True,
+    },
 }
 
 
@@ -33,19 +51,16 @@ def _instances(executable, params_file):
     with open(params_file) as f:
         names = [key.lstrip('/') for key in yaml.safe_load(f)]
 
-    return [
-        LifecycleNode(
+    for name in names:
+        yield LifecycleNode(
             package='android_bridge',
             executable=executable,
             exec_name=name,
             name=name,
             namespace='',
             parameters=[params_file],
-            remappings=REMAPPINGS.get(name, []),
-            autostart=True,
+            **NODES.get(name, {}),
         )
-        for name in names
-    ]
 
 
 def generate_launch_description():
