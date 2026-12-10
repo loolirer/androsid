@@ -14,6 +14,8 @@ import kotlin.concurrent.thread
 class StreamServer(
     private val socketFile: File,
     private val type: ByteArray,
+    private val onConnected: () -> Unit = {},
+    private val onDisconnected: () -> Unit = {},
 ) {
 
     companion object {
@@ -66,11 +68,12 @@ class StreamServer(
         val previous = synchronized(this) {
             client.also { client = newClient }
         }
-        previous?.let {
+        if (previous != null) {
             Log.i(TAG, "$name: replacing previous client")
-            dropClient(it)
+            dropClient(previous)
         }
         Log.i(TAG, "$name: client connected")
+        if (previous == null) onConnected()
 
         // Only watches for the client going away
         thread(name = "androsid-reader-$name", isDaemon = true) {
@@ -109,6 +112,10 @@ class StreamServer(
 
     fun isConnected(): Boolean = client != null
 
+    fun disconnect() {
+        client?.let { dropClient(it) }
+    }
+
     fun sendLine(line: ByteArray) {
         val c = client ?: return
         writeTo(c, line)
@@ -124,11 +131,12 @@ class StreamServer(
     }
 
     private fun dropClient(c: Client) {
-        synchronized(this) {
-            if (client === c) client = null
+        val cleared = synchronized(this) {
+            (client === c).also { if (it) client = null }
         }
         try { c.socket.shutdownInput() } catch (_: Exception) {}
         try { c.socket.shutdownOutput() } catch (_: Exception) {}
         try { c.socket.close() } catch (_: Exception) {}
+        if (cleared) onDisconnected()
     }
 }

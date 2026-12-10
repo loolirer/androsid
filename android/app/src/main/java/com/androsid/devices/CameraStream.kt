@@ -8,6 +8,7 @@ import android.util.Base64
 import android.util.Log
 import com.androsid.bridge.TopicOut
 import com.androsid.bridge.header
+import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import java.io.ByteArrayOutputStream
@@ -18,7 +19,10 @@ import java.util.concurrent.Executors
 class CameraStream(
     context: Context,
     socket: File,
-    private val name: String,
+    val name: String,
+    val selector: CameraSelector,
+    private val onClaim: (CameraStream) -> Unit,
+    private val onRelease: (CameraStream) -> Unit,
 ) : TopicOut<ImageProxy>(context, socket, "sensor_msgs/msg/CompressedImage") {
 
     companion object {
@@ -35,11 +39,17 @@ class CameraStream(
         .build()
         .also { it.setAnalyzer(executor) { image -> handleFrame(image) } }
 
+    val connected: Boolean get() = server.isConnected()
+
     override fun onStart() {}
 
     override fun onStop() {
         executor.shutdown()
     }
+
+    override fun onConnected() = onClaim(this)
+
+    override fun onDisconnected() = onRelease(this)
 
     override fun read(event: ImageProxy): ByteArray {
         val nv21 = event.toNv21()

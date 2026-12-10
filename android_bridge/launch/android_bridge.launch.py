@@ -17,15 +17,35 @@ import os
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch_ros.actions import LifecycleNode
+from launch_ros.actions import LifecycleTransition
+from lifecycle_msgs.msg import Transition
 import yaml
 
-REMAPPINGS = {
-    'android_imu': [('~/out', 'imu/data_raw')],
-    'android_mag': [('~/out', 'imu/mag')],
-    'android_gps': [('~/out', 'gps/fix')],
-    'android_battery': [('~/out', 'battery_state')],
-    'android_camera_front_0': [('~/out', 'camera/front_0/image_raw/compressed')],
-    'android_camera_rear_0': [('~/out', 'camera/rear_0/image_raw/compressed')],
+NODES = {
+    'android_imu': {
+        'remappings': [('~/out', 'imu/data_raw')],
+        'activate': True,
+    },
+    'android_mag': {
+        'remappings': [('~/out', 'imu/mag')],
+        'activate': True,
+    },
+    'android_gps': {
+        'remappings': [('~/out', 'gps/fix')],
+        'activate': True,
+    },
+    'android_battery': {
+        'remappings': [('~/out', 'battery_state')],
+        'activate': True,
+    },
+    'android_camera_front_0': {
+        'remappings': [('~/out', 'camera/front_0/image_raw/compressed')],
+        'activate': False,
+    },
+    'android_camera_rear_0': {
+        'remappings': [('~/out', 'camera/rear_0/image_raw/compressed')],
+        'activate': True,
+    },
 }
 
 
@@ -33,19 +53,25 @@ def _instances(executable, params_file):
     with open(params_file) as f:
         names = [key.lstrip('/') for key in yaml.safe_load(f)]
 
-    return [
-        LifecycleNode(
+    for name in names:
+        options = dict(NODES.get(name, {}))
+        transitions = [Transition.TRANSITION_CONFIGURE]
+        if options.pop('activate', False):
+            transitions.append(Transition.TRANSITION_ACTIVATE)
+
+        yield LifecycleNode(
             package='android_bridge',
             executable=executable,
             exec_name=name,
             name=name,
             namespace='',
             parameters=[params_file],
-            remappings=REMAPPINGS.get(name, []),
-            autostart=True,
+            **options,
         )
-        for name in names
-    ]
+        yield LifecycleTransition(
+            lifecycle_node_names=[f'/{name}'],
+            transition_ids=transitions,
+        )
 
 
 def generate_launch_description():

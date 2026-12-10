@@ -24,7 +24,7 @@ The core logic is partitioned across the following modules:
   Device → ROS relay (`AndroidOut`). Publishes every line as the declared message type on `~/out`, overwriting `header.frame_id` with its parameter. A line that does not match the definition is fatal and shuts the node down.
 
 * **`launch/android_bridge.launch.py`**:
-  Starts one node instance per top-level block in the YAML config and configures and activates each one.
+  Starts one node instance per top-level block in the YAML config. Every node is configured on launch; `activate` in the launch file's `NODES` decides whether it is also activated. By default every node is activated except `android_camera_front_0`.
 
 * **`config/`** *(Configuration and Layout Presets)*:
   Contains node parameter definitions and visualization configurations.
@@ -47,6 +47,16 @@ Instances started by `android_bridge.launch.py`, configured in `config/android_o
 | `android_camera_rear_0` | `sensor_msgs/msg/CompressedImage` | `camera_rear_0.sock` | `camera_rear_0_optical_frame` | `/camera/rear_0/image_raw/compressed` |
 
 Sockets live under `/run/androsid/`. The type is declared by the device; the topic name comes from the remappings in the launch file.
+
+### Cameras
+
+The device exposes one socket per camera (`camera_<facing>_<index>.sock`, with facing `front`, `rear` or `external`), but only one camera streams at a time. Activating a camera node takes the camera: the device drops the previous camera's connection and that node deactivates itself. To switch from the rear to the front camera:
+
+```bash
+ros2 lifecycle set /android_camera_front_0 activate
+```
+
+Deactivating the active camera node turns the camera off. Cameras beyond `front_0` and `rear_0` need their own block in `android_out.yaml`, plus a `NODES` entry in the launch file with its remapping and `activate: False`. Activate at most one camera node on launch: they would race for the camera and the last to connect wins.
 
 ### Wire Protocol
 
@@ -73,7 +83,7 @@ The socket carries newline-delimited JSON, one message per line, shaped exactly 
 
 1. Add the Kotlin `TopicOut` on the device, with its own socket, passing its ROS type and filling every field of the message.
 2. Add a parameter block to `android_out.yaml`. The launch file starts one node per top-level block.
-3. Add its `~/out` remapping to `REMAPPINGS` in the launch file.
+3. Add its entry to `NODES` in the launch file: its `~/out` remapping and `activate`.
 
 ---
 
