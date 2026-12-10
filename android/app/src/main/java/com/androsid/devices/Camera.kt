@@ -9,9 +9,11 @@ import androidx.camera.camera2.interop.Camera2CameraInfo
 import androidx.camera.camera2.interop.ExperimentalCamera2Interop
 import androidx.camera.core.CameraInfo
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.lifecycle.awaitInstance
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
 
 class Camera(
     private val context: Context,
@@ -30,7 +32,7 @@ class Camera(
     private var streams: List<CameraStream> = emptyList()
     private var owner: CameraStream? = null
 
-    fun start() {
+    suspend fun start() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) !=
             PackageManager.PERMISSION_GRANTED
         ) {
@@ -39,18 +41,17 @@ class Camera(
         }
         started = true
 
-        val future = ProcessCameraProvider.getInstance(context)
-        future.addListener({
-            if (!started) return@addListener
-
-            try {
-                val provider = future.get().also { cameraProvider = it }
-                streams = createStreams(provider.availableCameraInfos)
-                Log.i(TAG, "cameras available: ${streams.map { it.name }}")
-            } catch (e: Exception) {
-                Log.e(TAG, "failed to start cameras", e)
-            }
-        }, mainExecutor)
+        try {
+            val provider = ProcessCameraProvider.awaitInstance(context)
+            if (!started) return
+            cameraProvider = provider
+            streams = createStreams(provider.availableCameraInfos)
+            Log.i(TAG, "cameras available: ${streams.map { it.name }}")
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "failed to start cameras", e)
+        }
     }
 
     fun stop() {

@@ -7,6 +7,8 @@ import java.io.File
 object ProotLauncher {
 
     const val SOCKET_DIR = "run"
+    const val TMP_DIR = "proot-tmp"
+    const val SHM_DIR = "rootfs-shm"
 
     fun launch(
         context: Context,
@@ -18,14 +20,12 @@ object ProotLauncher {
         val socketDir = File(context.filesDir, SOCKET_DIR).apply { mkdirs() }
         Os.chmod(socketDir.absolutePath, "700".toInt(8))
         val libDir = File(context.filesDir, "proot-lib").apply { mkdirs() }
-        val tmpDir = File(context.filesDir, "proot-tmp").apply { mkdirs() }
-        val shmDir = File(context.filesDir, "rootfs-shm").apply { mkdirs() }
+        val tmpDir = File(context.filesDir, TMP_DIR).apply { mkdirs() }
+        val shmDir = File(context.filesDir, SHM_DIR).apply { mkdirs() }
         Os.chmod(shmDir.absolutePath, "700".toInt(8))
 
-        val talloc = File(libDir, "libtalloc.so.2")
-        if (!talloc.exists()) File(nativeDir, "libtalloc.so").copyTo(talloc)
-        val shmem = File(libDir, "libandroid-shmem.so")
-        if (!shmem.exists()) File(nativeDir, "libandroid-shmem.so").copyTo(shmem)
+        File(nativeDir, "libtalloc.so").copyTo(File(libDir, "libtalloc.so.2"), overwrite = true)
+        File(nativeDir, "libandroid-shmem.so").copyTo(File(libDir, "libandroid-shmem.so"), overwrite = true)
 
         val proot = File(nativeDir, "libproot.so").absolutePath
         val loader = File(nativeDir, "libproot_loader.so").absolutePath
