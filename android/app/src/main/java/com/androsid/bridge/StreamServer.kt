@@ -37,31 +37,45 @@ class StreamServer(
     fun start() {
         if (running) return
         running = true
+        var acceptor: LocalServerSocket? = try {
+            listen()
+        } catch (e: Exception) {
+            Log.e(TAG, "$name: could not listen", e)
+            closeListener()
+            null
+        }
         thread(name = "androsid-accept-$name", isDaemon = true) {
             while (running) {
                 try {
-                    bindListener().use { listener ->
-                        server = listener
-                        val acceptor = LocalServerSocket(listener.fileDescriptor)
-                        typeFile.writeBytes(type)
-                        Log.i(TAG, "listening on '${socketFile.absolutePath}'")
-                        while (running) {
-                            val sock = acceptor.accept()
-                            if (!running) {
-                                sock.close()
-                                break
-                            }
-                            serve(Client(sock))
+                    val current = acceptor ?: listen()
+                    acceptor = null
+                    while (running) {
+                        val sock = current.accept()
+                        if (!running) {
+                            sock.close()
+                            break
                         }
+                        serve(Client(sock))
                     }
                 } catch (e: Exception) {
                     if (running) {
                         Log.e(TAG, "$name: accept loop died", e)
                         Thread.sleep(RETRY_DELAY_MS)
                     }
+                } finally {
+                    closeListener()
                 }
             }
         }
+    }
+
+    private fun listen(): LocalServerSocket {
+        val listener = bindListener()
+        server = listener
+        val acceptor = LocalServerSocket(listener.fileDescriptor)
+        typeFile.writeBytes(type)
+        Log.i(TAG, "listening on '${socketFile.absolutePath}'")
+        return acceptor
     }
 
     private fun serve(newClient: Client) {
@@ -98,13 +112,17 @@ class StreamServer(
         }
     }
 
-    fun stop() {
-        running = false
+    private fun closeListener() {
         server?.let { srv ->
             try { Os.shutdown(srv.fileDescriptor, OsConstants.SHUT_RDWR) } catch (_: Exception) {}
             try { srv.close() } catch (_: Exception) {}
         }
         server = null
+    }
+
+    fun stop() {
+        running = false
+        closeListener()
         typeFile.delete()
         socketFile.delete()
         client?.let { dropClient(it) }

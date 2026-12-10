@@ -15,8 +15,6 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import com.androsid.bridge.BridgeService
-import com.androsid.environment.EnvironmentService
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.InputStream
@@ -28,6 +26,9 @@ class MainActivity : ComponentActivity() {
         private const val TAG = "MainActivity"
         private val receivingShare = AtomicBoolean(false)
     }
+
+    @Volatile
+    private var serviceStarted = false
 
     private val required: Array<String>
         get() {
@@ -44,7 +45,7 @@ class MainActivity : ComponentActivity() {
 
     private val requestPermissions = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { startStreaming() }
+    ) { startService() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,9 +61,8 @@ class MainActivity : ComponentActivity() {
         val missing = required.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isEmpty()) startStreaming() else requestPermissions.launch(missing.toTypedArray())
+        if (missing.isEmpty()) startService() else requestPermissions.launch(missing.toTypedArray())
 
-        ContextCompat.startForegroundService(this, Intent(this, EnvironmentService::class.java))
         handleIfShared(intent)
     }
 
@@ -73,14 +73,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (isFinishing) {
-            stopService(Intent(this, BridgeService::class.java))
-            stopService(Intent(this, EnvironmentService::class.java))
+            stopService(Intent(this, AndrosidService::class.java))
         }
         super.onDestroy()
     }
 
-    private fun startStreaming() {
-        ContextCompat.startForegroundService(this, Intent(this, BridgeService::class.java))
+    private fun startService() {
+        ContextCompat.startForegroundService(this, Intent(this, AndrosidService::class.java))
+        serviceStarted = true
     }
 
     private fun handleIfShared(intent: Intent) {
@@ -106,14 +106,15 @@ class MainActivity : ComponentActivity() {
                 input.use {
                     when {
                         isGzip(it) -> {
-                            val tarball = saveIncoming(it, EnvironmentService.INCOMING_ROOTFS)
+                            val tarball = saveIncoming(it, AndrosidService.INCOMING_ROOTFS)
                             Log.i(TAG, "received rootfs tarball at ${tarball.absolutePath}")
-                            startEnvironmentAction(EnvironmentService.ACTION_REPLACE_ROOTFS)
+                            notifyService(AndrosidService.ACTION_REPLACE_ROOTFS)
                         }
                         isPublicKey(it) -> {
-                            val pubkey = saveIncoming(it, EnvironmentService.INCOMING_AUTHORIZED_KEY)
+                            val name = "key-${System.nanoTime()}${AndrosidService.INCOMING_KEY_SUFFIX}"
+                            val pubkey = saveIncoming(it, name)
                             Log.i(TAG, "received SSH public key at ${pubkey.absolutePath}")
-                            startEnvironmentAction(EnvironmentService.ACTION_ADD_AUTHORIZED_KEY)
+                            notifyService(AndrosidService.ACTION_ADD_AUTHORIZED_KEY)
                         }
                         else -> throw IllegalArgumentException("shared file is neither a gzip tarball nor an SSH public key")
                     }
@@ -146,10 +147,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveIncoming(input: InputStream, name: String): File {
-        val incomingDir = File(filesDir, EnvironmentService.INCOMING_DIR).apply { mkdirs() }
+        val incomingDir = File(filesDir, AndrosidService.INCOMING_DIR).apply { mkdirs() }
         val target = File(incomingDir, name)
 
-        val partial = File(incomingDir, "$name.partial")
+        val partial = File(cacheDir, "$name.partial")
         partial.outputStream().use { output -> input.copyTo(output) }
         if (!partial.renameTo(target)) {
             throw IllegalStateException("could not finalize $name")
@@ -157,8 +158,8 @@ class MainActivity : ComponentActivity() {
         return target
     }
 
-    private fun startEnvironmentAction(action: String) {
-        val serviceIntent = Intent(this, EnvironmentService::class.java).setAction(action)
-        ContextCompat.startForegroundService(this, serviceIntent)
+    private fun notifyService(action: String) {
+        if (!serviceStarted) return
+        startService(Intent(this, AndrosidService::class.java).setAction(action))
     }
 }
