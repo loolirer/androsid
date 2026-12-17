@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<robot name="android" xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:include filename="$(find android_description)/urdf/android_macro.xacro"/>
+
+  <xacro:arg name="dimensions" default="0 0 0"/>
+  <xacro:arg name="imu_xyz" default="0 0 0"/>
+  <xacro:arg name="gps_xyz" default="0 0 0"/>
+  <xacro:arg name="battery_xyz" default="0 0 0"/>
+  <xacro:arg name="camera_rear_0_xyz" default="0 0 0"/>
+  <xacro:arg name="camera_front_0_xyz" default="0 0 0"/>
+
+  <xacro:android
+    dimensions="$(arg dimensions)"
+    imu_xyz="$(arg imu_xyz)"
+    gps_xyz="$(arg gps_xyz)"
+    battery_xyz="$(arg battery_xyz)"
+    camera_rear_0_xyz="$(arg camera_rear_0_xyz)"
+    camera_front_0_xyz="$(arg camera_front_0_xyz)"/>
+</robot>

@@ -1,0 +1,54 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="android_sensor" params="prefix name xyz">
+    <link name="${prefix}${name}_link"/>
+    <joint name="${prefix}${name}_joint" type="fixed">
+      <parent link="${prefix}android_link"/>
+      <child link="${prefix}${name}_link"/>
+      <origin xyz="${xyz}" rpy="0 0 0"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="android_camera" params="prefix name xyz yaw">
+    <link name="${prefix}camera_${name}_link"/>
+    <joint name="${prefix}camera_${name}_joint" type="fixed">
+      <parent link="${prefix}android_link"/>
+      <child link="${prefix}camera_${name}_link"/>
+      <origin xyz="${xyz}" rpy="0 0 ${yaw}"/>
+    </joint>
+
+    <link name="${prefix}camera_${name}_optical_frame"/>
+    <joint name="${prefix}camera_${name}_optical_joint" type="fixed">
+      <parent link="${prefix}camera_${name}_link"/>
+      <child link="${prefix}camera_${name}_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${-pi/2} 0 ${-pi/2}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="android" params="
+      prefix:=''
+      dimensions:='0 0 0'
+      imu_xyz:='0 0 0'
+      gps_xyz:='0 0 0'
+      battery_xyz:='0 0 0'
+      camera_rear_0_xyz:='0 0 0'
+      camera_front_0_xyz:='0 0 0'">
+    <link name="${prefix}android_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <box size="${dimensions}"/>
+        </geometry>
+      </visual>
+    </link>
+
+    <xacro:android_sensor prefix="${prefix}" name="imu" xyz="${imu_xyz}"/>
+    <xacro:android_sensor prefix="${prefix}" name="gps" xyz="${gps_xyz}"/>
+    <xacro:android_sensor prefix="${prefix}" name="battery" xyz="${battery_xyz}"/>
+
+    <xacro:android_camera prefix="${prefix}" name="rear_0" xyz="${camera_rear_0_xyz}" yaw="0"/>
+    <xacro:android_camera prefix="${prefix}" name="front_0" xyz="${camera_front_0_xyz}" yaw="${pi}"/>
+  </xacro:macro>
+
+</robot>
