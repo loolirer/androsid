@@ -30,9 +30,8 @@ over USB debugging. Ensure your Android device has `Developer Options` unlocked 
 USB debugging enabled there. Gradle builds the image and bundles it (see
 [`docker/README.md`](docker/README.md)); this is only redone when the image sources change.
 
-This will launch the app on your device. It currently has no UI, so it will present itself with 
-a dark screen. The notifications of the app will act as its liveness indicator. On first launch,
-and whenever the bundled image changed, the app sets up the environment from it before starting.
+This will launch the app on your device. Once all permissions are granted, it sets up and starts
+the environment, showing its status and connection info on screen.
 
 ## Accessing the ROS 2 environment
 

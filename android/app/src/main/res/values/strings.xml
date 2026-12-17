@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="step_sensors">Starting sensors</string>
+    <string name="step_remove">Removing old environment</string>
+    <string name="step_extract">Extracting environment</string>
+    <string name="step_launch">Launching environment</string>
+
+    <string name="fail_remove">Could not remove old environment</string>
+    <string name="fail_storage">Not enough storage</string>
+    <string name="fail_extract">Environment extraction failed</string>
+    <string name="fail_launch">Environment failed to launch</string>
+    <string name="fail_exited">Environment exited (code %d)</string>
+
+    <string name="missing_camera">Camera permission not given</string>
+    <string name="missing_gps">GPS permission not given</string>
+
+    <string name="empty_value">N/A</string>
+</resources>

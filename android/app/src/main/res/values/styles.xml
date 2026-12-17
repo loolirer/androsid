@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Bubble">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textColor">@color/bubble_label</item>
+    </style>
+
+    <style name="Bubble.Strong">
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/bubble_text</item>
+    </style>
+
+    <style name="Bubble.Label">
+        <item name="android:paddingEnd">20dp</item>
+    </style>
+</resources>
