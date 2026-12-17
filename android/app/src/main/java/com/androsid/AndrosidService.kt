@@ -21,16 +21,12 @@ import com.androsid.bridge.Bridge
 import com.androsid.environment.ProotLauncher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.nio.file.Paths
 
 class AndrosidService : LifecycleService() {
 
@@ -40,20 +36,12 @@ class AndrosidService : LifecycleService() {
         private const val NOTIFICATION_ID = 1
         private val LISTENING_PORT = Regex("""listening on .+ port (\d+)""")
 
-        const val ACTION_REPLACE_ROOTFS = "com.androsid.action.REPLACE_ROOTFS"
-        const val ACTION_ADD_AUTHORIZED_KEY = "com.androsid.action.ADD_AUTHORIZED_KEY"
-
-        const val INCOMING_DIR = "incoming"
-        const val INCOMING_ROOTFS = "rootfs.tar"
-        const val INCOMING_KEY_SUFFIX = ".pub"
-
-        private const val CLAIMED_ROOTFS = "rootfs.claimed.tar"
+        private const val ROOTFS_ASSET = "rootfs.tar"
+        private const val ROOTFS_HASH_ASSET = "rootfs.sha256"
         private const val ROOTFS_DIR = "rootfs"
-        private const val ROOTFS_TMP_DIR = "rootfs.tmp"
-        private const val ROOTFS_OLD_DIR = "rootfs.old"
+        private const val ROOTFS_HASH_FILE = "rootfs.sha256"
     }
 
-    private val events = Channel<String>(Channel.UNLIMITED)
     private val bridge by lazy { Bridge(this, File(filesDir, ProotLauncher.SOCKET_DIR)) }
     private var boot: Job? = null
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -63,7 +51,6 @@ class AndrosidService : LifecycleService() {
     }
 
     private val rootfsDir: File get() = File(filesDir, ROOTFS_DIR)
-    private val incomingDir: File get() = File(filesDir, INCOMING_DIR)
 
     override fun onCreate() {
         super.onCreate()
@@ -86,11 +73,6 @@ class AndrosidService : LifecycleService() {
         boot = lifecycleScope.launch(Dispatchers.IO) { boot() }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        intent?.action?.let { events.trySend(it) }
-        return super.onStartCommand(intent, flags, startId)
-    }
-
     override fun onDestroy() {
         Log.i(TAG, "onDestroy: firing")
         boot?.cancel()
@@ -106,72 +88,68 @@ class AndrosidService : LifecycleService() {
         updateNotification("Starting sensors...")
         withContext(Dispatchers.Main) { bridge.start() }
 
-        while (true) {
-            val rootfs = prepareRootfs()
-            if (rootfs == null) {
-                updateNotification("Waiting for a rootfs")
-                events.receive()
-                continue
-            }
-            applyKeys(rootfs)
-            runEnvironment(rootfs)
+        if (!setupRootfs()) {
+            updateNotification("Linux environment setup failed")
+            return
         }
+        currentCoroutineContext().ensureActive()
+
+        val process = try {
+            ProotLauncher.launch(
+                context = this,
+                rootfs = rootfsDir,
+                command = listOf("/entrypoint.sh"),
+            )
+        } catch (e: IOException) {
+            Log.e(TAG, "failed to launch the Linux environment", e)
+            updateNotification("Linux environment failed to launch")
+            return
+        }
+        watch(process)
     }
 
     private fun clean() {
         for (name in listOf(ProotLauncher.SOCKET_DIR, ProotLauncher.TMP_DIR, ProotLauncher.SHM_DIR)) {
             File(filesDir, name).listFiles()?.forEach { it.deleteRecursively() }
         }
-        File(filesDir, ROOTFS_TMP_DIR).deleteRecursively()
-        File(filesDir, ROOTFS_OLD_DIR).deleteRecursively()
-
-        val claimed = File(incomingDir, CLAIMED_ROOTFS)
-        val incoming = File(incomingDir, INCOMING_ROOTFS)
-        if (!incoming.exists()) claimed.renameTo(incoming)
-        claimed.delete()
     }
 
-    private suspend fun prepareRootfs(): File? {
-        val claimed = File(incomingDir, CLAIMED_ROOTFS)
-        if (File(incomingDir, INCOMING_ROOTFS).renameTo(claimed)) {
-            updateNotification("Extracting rootfs...")
-            extractRootfs(claimed)
-            currentCoroutineContext().ensureActive()
-            claimed.delete()
-        }
-        return rootfsDir.takeIf { it.isDirectory }
-    }
+    private fun setupRootfs(): Boolean {
+        val bundled = assets.open(ROOTFS_HASH_ASSET).bufferedReader().use { it.readText().trim() }
+        val installed = File(filesDir, ROOTFS_HASH_FILE)
+        if (rootfsDir.isDirectory && installed.exists() && installed.readText() == bundled) return true
 
-    private suspend fun runEnvironment(rootfs: File) = coroutineScope {
-        val process = try {
-            ProotLauncher.launch(
-                context = this@AndrosidService,
-                rootfs = rootfs,
-                command = listOf("/entrypoint.sh"),
-            )
-        } catch (e: IOException) {
-            Log.e(TAG, "failed to launch the Linux environment", e)
-            updateNotification("Linux environment failed to launch")
-            null
-        }
-        val watcher = process?.let { launch { watch(it) } }
+        updateNotification("Setting up the Linux environment...")
+        installed.delete()
+        if (rootfsDir.exists() && !run("/system/bin/rm", "-rf", rootfsDir.absolutePath)) return false
+        rootfsDir.mkdirs()
 
+        Log.i(TAG, "extracting bundled rootfs into ${rootfsDir.absolutePath}")
+        val log = File(cacheDir, "tar.log")
+        val tar = ProcessBuilder("/system/bin/tar", "xf", "-", "-C", rootfsDir.absolutePath)
+            .redirectErrorStream(true)
+            .redirectOutput(log)
+            .start()
         try {
-            for (event in events) {
-                when (event) {
-                    ACTION_ADD_AUTHORIZED_KEY -> applyKeys(rootfs)
-                    ACTION_REPLACE_ROOTFS ->
-                        if (File(incomingDir, INCOMING_ROOTFS).exists()) return@coroutineScope
-                }
+            assets.open(ROOTFS_ASSET).use { input ->
+                tar.outputStream.use { input.copyTo(it) }
             }
-        } finally {
-            withContext(NonCancellable) {
-                killDescendantProcesses()
-                process?.waitFor()
-                watcher?.join()
-            }
+        } catch (e: IOException) {
+            Log.e(TAG, "failed to stream the bundled rootfs", e)
         }
+        val exitCode = tar.waitFor()
+        if (exitCode != 0) {
+            Log.e(TAG, "extraction failed (tar exit $exitCode):\n${log.readText()}")
+            return false
+        }
+
+        installed.writeText(bundled)
+        Log.i(TAG, "rootfs extracted successfully")
+        return true
     }
+
+    private fun run(vararg command: String): Boolean =
+        ProcessBuilder(*command).redirectErrorStream(true).start().waitFor() == 0
 
     private fun watch(process: Process) {
         Log.i(TAG, "entrypoint starting")
@@ -188,63 +166,6 @@ class AndrosidService : LifecycleService() {
         }
         Log.w(TAG, "entrypoint exited with code ${process.waitFor()}")
         updateNotification("Linux environment stopped")
-    }
-
-    private fun extractRootfs(tarball: File) {
-        if (!isTarSafe(tarball)) {
-            Log.e(TAG, "rejected tarball with entries escaping the target directory")
-            return
-        }
-
-        val tmp = File(filesDir, ROOTFS_TMP_DIR).apply {
-            deleteRecursively()
-            mkdirs()
-        }
-        Log.i(TAG, "extracting ${tarball.absolutePath} -> ${tmp.absolutePath}")
-
-        val pb = ProcessBuilder("/system/bin/tar", "xzf", tarball.absolutePath, "-C", tmp.absolutePath)
-        pb.redirectErrorStream(true)
-        val process = pb.start()
-        val output = process.inputStream.bufferedReader().readText()
-        val exitCode = process.waitFor()
-
-        if (exitCode != 0) {
-            Log.e(TAG, "extraction failed (tar exit $exitCode):\n$output")
-            tmp.deleteRecursively()
-            return
-        }
-
-        val old = File(filesDir, ROOTFS_OLD_DIR)
-        rootfsDir.renameTo(old)
-        if (!tmp.renameTo(rootfsDir)) {
-            Log.e(TAG, "could not move the new rootfs in place")
-            old.renameTo(rootfsDir)
-            tmp.deleteRecursively()
-            return
-        }
-        old.deleteRecursively()
-        Log.i(TAG, "rootfs extracted successfully")
-    }
-
-    private fun applyKeys(rootfs: File) {
-        val keys = incomingDir.listFiles { file -> file.name.endsWith(INCOMING_KEY_SUFFIX) }
-        if (keys.isNullOrEmpty()) return
-
-        val sshDir = File(rootfs, "root/.ssh").apply { mkdirs() }
-        Os.chmod(sshDir.absolutePath, "700".toInt(8))
-        val authorizedKeys = File(sshDir, "authorized_keys")
-
-        for (file in keys) {
-            val pubkey = file.readText().trim()
-            if (authorizedKeys.exists() && authorizedKeys.readLines().contains(pubkey)) {
-                Log.i(TAG, "key already authorized, ignoring duplicate")
-            } else {
-                authorizedKeys.appendText(pubkey + "\n")
-                Log.i(TAG, "authorized new SSH public key")
-            }
-            file.delete()
-        }
-        Os.chmod(authorizedKeys.absolutePath, "600".toInt(8))
     }
 
     private fun killDescendantProcesses() {
@@ -282,54 +203,6 @@ class AndrosidService : LifecycleService() {
             }
         }
         Log.i(TAG, "killDescendantProcesses: done")
-    }
-
-    private fun isTarSafe(tarball: File): Boolean {
-        val pb = ProcessBuilder("/system/bin/tar", "tvf", tarball.absolutePath)
-        pb.redirectErrorStream(true)
-        val process = pb.start()
-        val entries = process.inputStream.bufferedReader().readLines()
-        val exitCode = process.waitFor()
-
-        if (exitCode != 0) {
-            Log.e(TAG, "failed to list tarball contents (exit $exitCode)")
-            return false
-        }
-
-        val listingLine = Regex("""^(\S+)\s+\S+\s+\d+\s+\S+\s+\S+\s+(.*)$""")
-        val root = Paths.get("/rootfs")
-        for (entry in entries) {
-            val match = listingLine.matchEntire(entry)
-            if (match == null) {
-                Log.e(TAG, "unrecognized tar listing line: $entry")
-                return false
-            }
-            val (mode, rest) = match.destructured
-            val (name, symlinkTarget) = if (mode.firstOrNull() == 'l') {
-                rest.split(" -> ", limit = 2).let { it[0] to it.getOrNull(1) }
-            } else {
-                rest to null
-            }
-
-            val resolvedEntry = root.resolve(name).normalize()
-            if (name.startsWith("/") || !resolvedEntry.startsWith(root)) {
-                Log.e(TAG, "tarball entry escapes target directory: $entry")
-                return false
-            }
-
-            if (symlinkTarget != null) {
-                val resolvedTarget = if (symlinkTarget.startsWith("/")) {
-                    root.resolve(symlinkTarget.trimStart('/'))
-                } else {
-                    resolvedEntry.resolveSibling(symlinkTarget)
-                }.normalize()
-                if (!resolvedTarget.startsWith(root)) {
-                    Log.e(TAG, "tarball symlink escapes target directory: $entry")
-                    return false
-                }
-            }
-        }
-        return true
     }
 
     private fun foregroundTypes(): Int {

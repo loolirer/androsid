@@ -27,6 +27,25 @@ abstract class BuildProot @Inject constructor(private val exec: ExecOperations) 
     }
 }
 
+abstract class BuildRootfs @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
+    @get:InputFile
+    abstract val script: RegularFileProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun build() {
+        exec.exec {
+            commandLine("bash", script.get().asFile.absolutePath, outputDir.get().asFile.absolutePath)
+        }
+    }
+}
+
 android {
     namespace = "com.androsid"
     compileSdk = 35
@@ -73,8 +92,20 @@ val buildProot = tasks.register<BuildProot>("buildProot") {
     outputDir.set(layout.buildDirectory.dir("proot"))
 }
 
+val repoRoot = rootProject.layout.projectDirectory.dir("..")
+
+val buildRootfs = tasks.register<BuildRootfs>("buildRootfs") {
+    script.set(repoRoot.file("docker/build.sh"))
+    sources.from(repoRoot.asFileTree.matching {
+        include("docker/**", "android_bridge/**", "android_interfaces/**")
+        exclude("**/__pycache__/**", "**/*.pyc", "**/*.md")
+    })
+    outputDir.set(layout.buildDirectory.dir("rootfs"))
+}
+
 androidComponents.onVariants { variant ->
     variant.sources.jniLibs?.addGeneratedSourceDirectory(buildProot, BuildProot::outputDir)
+    variant.sources.assets?.addGeneratedSourceDirectory(buildRootfs, BuildRootfs::outputDir)
 }
 
 dependencies {
