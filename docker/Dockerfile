@@ -7,6 +7,7 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     nano \
     openssh-server \
+    ros-${ROS_DISTRO}-xacro \
     && rm -rf /var/lib/apt/lists/*
 
 RUN rm -f /etc/ssh/ssh_host_* && \
@@ -23,9 +24,10 @@ WORKDIR /root/ros2_ws
 
 COPY android_bridge src/android_bridge
 COPY android_interfaces src/android_interfaces
+COPY android_description src/android_description
 
 RUN bash -c "source /opt/ros/${ROS_DISTRO}/setup.bash && \
-    colcon build --symlink-install --packages-select android_interfaces android_bridge"
+    colcon build --symlink-install --packages-select android_interfaces android_description android_bridge"
 
 COPY docker/entrypoint.sh /entrypoint.sh
 RUN chmod +x /entrypoint.sh

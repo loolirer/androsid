@@ -16,8 +16,14 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
+from launch.actions import DeclareLaunchArgument
+from launch.conditions import IfCondition
+from launch.substitutions import Command
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import LifecycleNode
 from launch_ros.actions import LifecycleTransition
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from lifecycle_msgs.msg import Transition
 import yaml
 
@@ -76,9 +82,31 @@ def _instances(executable, params_file):
 
 def generate_launch_description():
     config_dir = os.path.join(get_package_share_directory('android_bridge'), 'config')
+    urdf = os.path.join(
+        get_package_share_directory('android_description'), 'urdf', 'device.urdf.xacro'
+    )
+    description = ParameterValue(
+        Command(['xacro ', LaunchConfiguration('description')]), value_type=str
+    )
 
     return LaunchDescription(
         [
+            DeclareLaunchArgument(
+                'publish_description',
+                default_value='true',
+                description='Publish the device description TF tree.',
+            ),
+            DeclareLaunchArgument(
+                'description',
+                default_value=urdf,
+                description='Path to the device description xacro.',
+            ),
+            Node(
+                package='robot_state_publisher',
+                executable='robot_state_publisher',
+                parameters=[{'robot_description': description}],
+                condition=IfCondition(LaunchConfiguration('publish_description')),
+            ),
             *_instances('android_out', os.path.join(config_dir, 'android_out.yaml')),
         ]
     )

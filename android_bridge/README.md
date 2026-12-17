@@ -48,6 +48,16 @@ Instances started by `android_bridge.launch.py`, configured in `config/android_o
 
 Sockets live under `/run/androsid/`. The type is declared by the device; the topic name comes from the remappings in the launch file.
 
+### TF
+
+The launch file also starts `robot_state_publisher` with [`android_description`](../android_description/README.md)'s generic `device.urdf.xacro`, connecting every frame above to `android_link`. To publish a model of your device instead, pass its xacro:
+
+```bash
+ros2 launch android_bridge android_bridge.launch.py description:=/path/to/your.urdf.xacro
+```
+
+If the device is part of your robot's description, launch with `publish_description:=false` and publish it from there.
+
 ### Cameras
 
 The device exposes one socket per camera (`camera_<facing>_<index>.sock`, with facing `front`, `rear` or `external`), but only one camera streams at a time. Activating a camera node takes the camera: the device drops the previous camera's connection and that node deactivates itself. To switch from the rear to the front camera:

@@ -60,6 +60,8 @@ To adjust usage to your preference, modify:
 - **`android_bridge/config/android_out.yaml`** defines the nodes: one block per node, with its
   socket, frame and QoS profile. The launch file starts one node per block, and its `REMAPPINGS`
   dict sets each topic name.
+- **`android_description/urdf/device.urdf.xacro`** is the generic device TF tree published by the
+  bridge launch. Pass a model of your own device with `description:=<path>`.
 - **`docker/entrypoint.sh`** runs on boot; by default it starts the bridge and `sshd`. Edit it to
   change what auto-starts.
 - **`docker/ros2.sh`** (`/etc/profile.d/ros2.sh` in the rootfs) sources the ROS 2 workspace overlay
