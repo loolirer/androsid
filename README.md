@@ -10,30 +10,33 @@ A self-contained app that ships a ROS 2 development environment for Android with
 
 ## Building the app
 
-Open the `androsid/android` folder in Android Studio and hit `Run` with the phone connected
+The app ships with its ROS 2 environment (a rootfs built from `docker/Dockerfile`) bundled
+inside the APK, so building it needs Docker with arm64 emulation. On an x86_64 machine, register
+QEMU once:
+
+```bash
+docker run --privileged --rm tonistiigi/binfmt --install arm64
+```
+
+SSH into the environment is pubkey-only. Put the public key(s) you want authorized in
+`docker/authorized_keys` (gitignored), e.g.:
+
+```bash
+cat ~/.ssh/id_ed25519.pub > docker/authorized_keys
+```
+
+Then open the `androsid/android` folder in Android Studio and hit `Run` with the phone connected
 over USB debugging. Ensure your Android device has `Developer Options` unlocked and
-USB debugging enabled there.
+USB debugging enabled there. Gradle builds the image and bundles it (see
+[`docker/README.md`](docker/README.md)); this is only redone when the image sources change.
 
 This will launch the app on your device. It currently has no UI, so it will present itself with 
-a dark screen. The notifications of the app will act as its liveness indicator.
+a dark screen. The notifications of the app will act as its liveness indicator. On first launch,
+and whenever the bundled image changed, the app sets up the environment from it before starting.
 
-## Setting up the ROS 2 environment
+## Accessing the ROS 2 environment
 
-**1. Get a rootfs tarball.** Build `docker/Dockerfile` and export it with `docker/export.sh`. Check
-[`docker/README.md`](docker/README.md) for the exact steps, including how to customize the
-environment. You'll end up with a `.tar.gz` file.
-
-**2. Install it on the phone.** From any file manager, `Share` that tarball to androsid. Sharing a tarball 
-at any time tears down whatever's currently running and reinstalls fresh from the new one.
-
-This will get the ROS 2 environment running! Optionally, you may access it and interact with it 
-as you would with any other remote machine by SSHing into it. The following steps show the how-to.
-
-**3. Authorize your SSH key.** SSH is pubkey-only. In order to handle your public key to the app, 
-`Share` its file (e.g. `~/.ssh/id_ed25519.pub`) to androsid the same way. It gets appended to 
-`/root/.ssh/authorized_keys` inside the rootfs.
-
-**4. SSH to it:**
+SSH to it:
 
 ```bash
 ssh -p 8022 root@<phone-ip>
@@ -64,6 +67,8 @@ To adjust usage to your preference, modify:
   for every login shell, and for `entrypoint.sh` itself.
 
 Modifying them on the environment and re-starting the app is enough to apply the changes. Since all 
-are baked into the image at build time, you may also re-build and re-share the tarball to have a custom OotB image.
+are baked into the image at build time, you may also edit them in the repo and re-run the app to have a
+custom OotB image. Note that a changed image replaces the environment on the phone, discarding changes
+made inside it.
 
 ---

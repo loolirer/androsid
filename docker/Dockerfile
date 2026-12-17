@@ -14,7 +14,10 @@ RUN rm -f /etc/ssh/ssh_host_* && \
     sed -i -E 's/^#?Port .*/Port 8022/' /etc/ssh/sshd_config && \
     sed -i -E 's/^#?UsePAM .*/UsePAM no/' /etc/ssh/sshd_config && \
     sed -i '/^AcceptEnv/d' /etc/ssh/sshd_config && \
+    install -d -m 700 /root/.ssh && \
     touch /root/.hushlogin
+
+COPY --chmod=600 docker/authorized_keys /root/.ssh/authorized_keys
 
 WORKDIR /root/ros2_ws
 

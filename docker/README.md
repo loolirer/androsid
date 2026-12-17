@@ -1,31 +1,31 @@
 # How androsid run its ROS 2 environment
 
 The app doesn't understand Dockerfiles or talk to any registry, it only
-consumes a plain rootfs tarball and run processes via `proot` to trick them 
-into being in a proper rooted system.
+extracts a plain rootfs tarball bundled in the APK and runs processes via
+`proot` to trick them into being in a proper rooted system.
 
-In order to get the tarball, you may build and export an image based on 
-`docker/Dockerfile`. If you want your own custom environment (extra ROS
-packages, a different base, whatever), edit or replace this Dockerfile and
-export it the same way.
+The tarball is built from `docker/Dockerfile`. If you want your own custom
+environment (extra ROS packages, a different base, whatever), edit or replace
+this Dockerfile and re-run the app.
 
 ## Building and exporting your custom image
 
-Targets `linux/arm64`, so on an x86_64 dev machine you
-need QEMU registered for cross-arch builds first:
+The app's Gradle build runs `docker/build.sh` for you, which builds the
+image for `linux/arm64` and exports it into the APK's assets. You can also
+run it by hand, from the repo root:
+
+```bash
+docker/build.sh <output_dir>
+```
+
+It requires `docker/authorized_keys` (your SSH public keys) and, on an
+x86_64 dev machine, QEMU registered for cross-arch builds:
 
 ```bash
 docker run --privileged --rm tonistiigi/binfmt --install arm64
 ```
 
-Then build, from the repo root:
-
-```bash
-docker buildx build --platform linux/arm64 -f docker/Dockerfile -t androsid:jazzy .
-```
-
-Now that you have the built image, you need to convert it to a tarball, flattening 
-every layer into one plain filesystem tree.
+Exporting flattens every layer into one plain filesystem tree.
 
 > VERY IMPORTANT: this step actually drops the image metadata (`ENTRYPOINT`, `WORKDIR`, ...)
 
@@ -37,13 +37,9 @@ ordinary rootfs content and that's exactly what the app execs via `proot`.
 > recognize an extraction as valid, it needs to go 100% okay (exit code 0),
 > and for that, we need hard dereferencing
 
-`docker/export.sh` handles this by extracting to a real
-directory and re-archives with `--hard-dereference`, which turns each
-hardlink into an independent file copy:
-
-```bash
-docker/export.sh androsid:jazzy androsid_jazzy.tar
-```
+`docker/build.sh` handles this by extracting to a real directory and
+re-archiving with `--hard-dereference`, which turns each hardlink into an
+independent file copy.
 
 ## Customizing your environment at runtime
 

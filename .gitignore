@@ -38,3 +38,6 @@ google-services.json
 __pycache__/
 # PRoot build sources and trees
 android/proot/work/
+
+# SSH public keys baked into the rootfs
+docker/authorized_keys
