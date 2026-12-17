@@ -14,5 +14,5 @@
     <string name="missing_camera">Camera permission not given</string>
     <string name="missing_gps">GPS permission not given</string>
 
-    <string name="empty_value">—</string>
+    <string name="empty_value">N/A</string>
 </resources>
