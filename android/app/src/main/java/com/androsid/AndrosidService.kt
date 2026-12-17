@@ -10,8 +10,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.wifi.WifiManager
+import android.os.FileObserver
 import android.system.Os
 import android.util.Log
+import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
@@ -23,6 +25,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -34,32 +39,32 @@ class AndrosidService : LifecycleService() {
         private const val TAG = "AndrosidService"
         private const val CHANNEL_ID = "androsid"
         private const val NOTIFICATION_ID = 1
-        private val LISTENING_PORT = Regex("""listening on .+ port (\d+)""")
 
         private const val ROOTFS_ASSET = "rootfs.tar"
         private const val ROOTFS_HASH_ASSET = "rootfs.sha256"
         private const val ROOTFS_DIR = "rootfs"
         private const val ROOTFS_HASH_FILE = "rootfs.sha256"
+        private const val STATUS_FILE = "status"
+
+        private val _status = MutableStateFlow<Status>(Status.Setup(emptyList()))
+        val status: StateFlow<Status> = _status.asStateFlow()
     }
 
     private val bridge by lazy { Bridge(this, File(filesDir, ProotLauncher.SOCKET_DIR)) }
     private var boot: Job? = null
     private var multicastLock: WifiManager.MulticastLock? = null
-
-    private val notificationManager by lazy {
-        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    }
+    private var statusObserver: FileObserver? = null
+    private val steps = mutableListOf<String>()
 
     private val rootfsDir: File get() = File(filesDir, ROOTFS_DIR)
 
     override fun onCreate() {
         super.onCreate()
-        notificationManager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, "androsid", NotificationManager.IMPORTANCE_LOW)
+        _status.value = Status.Setup(emptyList())
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "androsid", NotificationManager.IMPORTANCE_MIN)
         )
-        ServiceCompat.startForeground(
-            this, NOTIFICATION_ID, buildNotification("Starting..."), foregroundTypes()
-        )
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), foregroundTypes())
 
         // The Wi-Fi firmware drops multicast for groups nothing has joined
         multicastLock = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
@@ -76,6 +81,7 @@ class AndrosidService : LifecycleService() {
     override fun onDestroy() {
         Log.i(TAG, "onDestroy: firing")
         boot?.cancel()
+        statusObserver?.stopWatching()
         bridge.stop()
         killDescendantProcesses()
         multicastLock?.takeIf { it.isHeld }?.release()
@@ -85,15 +91,17 @@ class AndrosidService : LifecycleService() {
     private suspend fun boot() {
         clean()
 
-        updateNotification("Starting sensors...")
+        step(R.string.step_sensors)
         withContext(Dispatchers.Main) { bridge.start() }
 
-        if (!setupRootfs()) {
-            updateNotification("Linux environment setup failed")
+        setupRootfs()?.let {
+            fail(getString(it))
             return
         }
         currentCoroutineContext().ensureActive()
 
+        step(R.string.step_launch)
+        watchStatus()
         val process = try {
             ProotLauncher.launch(
                 context = this,
@@ -102,7 +110,7 @@ class AndrosidService : LifecycleService() {
             )
         } catch (e: IOException) {
             Log.e(TAG, "failed to launch the Linux environment", e)
-            updateNotification("Linux environment failed to launch")
+            fail(getString(R.string.fail_launch))
             return
         }
         watch(process)
@@ -114,15 +122,51 @@ class AndrosidService : LifecycleService() {
         }
     }
 
-    private fun setupRootfs(): Boolean {
+    private fun step(@StringRes name: Int) {
+        steps += getString(name)
+        _status.value = Status.Setup(steps.toList())
+    }
+
+    private fun fail(reason: String) {
+        Log.e(TAG, reason)
+        _status.value = Status.Failed(reason)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun watchStatus() {
+        val dir = File(filesDir, ProotLauncher.SOCKET_DIR).apply { mkdirs() }
+        statusObserver = object : FileObserver(dir.absolutePath, MOVED_TO) {
+            override fun onEvent(event: Int, path: String?) {
+                if (path == STATUS_FILE) readStatus(File(dir, STATUS_FILE))
+            }
+        }.apply { startWatching() }
+    }
+
+    private fun readStatus(file: File) {
+        val lines = try {
+            file.readLines()
+        } catch (e: IOException) {
+            return
+        }
+        _status.value = Status.Running(
+            lines.filter { '=' in it }.associate { it.substringBefore('=') to it.substringAfter('=') }
+        )
+    }
+
+    @StringRes
+    private fun setupRootfs(): Int? {
         val bundled = assets.open(ROOTFS_HASH_ASSET).bufferedReader().use { it.readText().trim() }
         val installed = File(filesDir, ROOTFS_HASH_FILE)
-        if (rootfsDir.isDirectory && installed.exists() && installed.readText() == bundled) return true
+        if (rootfsDir.isDirectory && installed.exists() && installed.readText() == bundled) return null
 
-        updateNotification("Setting up the Linux environment...")
         installed.delete()
-        if (rootfsDir.exists() && !run("/system/bin/rm", "-rf", rootfsDir.absolutePath)) return false
+        if (rootfsDir.exists()) {
+            step(R.string.step_remove)
+            if (!run("/system/bin/rm", "-rf", rootfsDir.absolutePath)) return R.string.fail_remove
+        }
         rootfsDir.mkdirs()
+
+        step(R.string.step_extract)
 
         Log.i(TAG, "extracting bundled rootfs into ${rootfsDir.absolutePath}")
         val log = File(cacheDir, "tar.log")
@@ -139,13 +183,14 @@ class AndrosidService : LifecycleService() {
         }
         val exitCode = tar.waitFor()
         if (exitCode != 0) {
-            Log.e(TAG, "extraction failed (tar exit $exitCode):\n${log.readText()}")
-            return false
+            val output = log.readText()
+            Log.e(TAG, "extraction failed (tar exit $exitCode):\n$output")
+            return if ("No space left" in output) R.string.fail_storage else R.string.fail_extract
         }
 
         installed.writeText(bundled)
         Log.i(TAG, "rootfs extracted successfully")
-        return true
+        return null
     }
 
     private fun run(vararg command: String): Boolean =
@@ -153,19 +198,14 @@ class AndrosidService : LifecycleService() {
 
     private fun watch(process: Process) {
         Log.i(TAG, "entrypoint starting")
-        updateNotification("Linux environment running")
         try {
-            process.inputStream.bufferedReader().forEachLine { line ->
-                Log.i(TAG, "entrypoint: $line")
-                LISTENING_PORT.find(line)?.groupValues?.get(1)?.let { port ->
-                    updateNotification("SSH available on port $port")
-                }
-            }
+            process.inputStream.bufferedReader().forEachLine { Log.i(TAG, "entrypoint: $it") }
         } catch (e: IOException) {
             Log.e(TAG, "lost the entrypoint output", e)
         }
-        Log.w(TAG, "entrypoint exited with code ${process.waitFor()}")
-        updateNotification("Linux environment stopped")
+        val code = process.waitFor()
+        statusObserver?.stopWatching()
+        fail(getString(R.string.fail_exited, code))
     }
 
     private fun killDescendantProcesses() {
@@ -221,18 +261,13 @@ class AndrosidService : LifecycleService() {
     private fun granted(permission: String) =
         ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
-    private fun updateNotification(text: String) {
-        notificationManager.notify(NOTIFICATION_ID, buildNotification(text))
-    }
-
-    private fun buildNotification(text: String): Notification {
+    private fun buildNotification(): Notification {
         val tap = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("androsid")
-            .setContentText(text)
             .setSmallIcon(android.R.drawable.stat_notify_sync)
             .setOngoing(true)
             .setContentIntent(tap)

@@ -30,9 +30,12 @@ over USB debugging. Ensure your Android device has `Developer Options` unlocked 
 USB debugging enabled there. Gradle builds the image and bundles it (see
 [`docker/README.md`](docker/README.md)); this is only redone when the image sources change.
 
-This will launch the app on your device. It currently has no UI, so it will present itself with 
-a dark screen. The notifications of the app will act as its liveness indicator. On first launch,
-and whenever the bundled image changed, the app sets up the environment from it before starting.
+This will launch the app on your device. Its screen is the androsid logo, whose dots show the
+status: pulsing while setting up, blue when running, yellow while a permission is missing and red
+on failure. A speech bubble next to it shows the setup steps, the error, or, once running, the IP,
+SSH port, `ROS_DOMAIN_ID` and `RMW_IMPLEMENTATION` of the running bridge. The environment only
+starts once all permissions are granted. On first launch, and whenever the bundled image changed,
+the app sets up the environment from it before starting.
 
 ## Accessing the ROS 2 environment
 

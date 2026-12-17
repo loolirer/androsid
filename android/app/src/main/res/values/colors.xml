@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#DDE3EE</color>
+
+    <color name="dot_ok">#304060</color>
+    <color name="dot_idle">#B8C0CE</color>
+    <color name="dot_pending">#C48A00</color>
+    <color name="dot_failed">#C8372D</color>
+
+    <color name="bubble_text">#172033</color>
+    <color name="bubble_label">#586377</color>
 </resources>
