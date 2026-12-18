@@ -1,17 +1,17 @@
 # androsid
 
-<p align="center">
-  <a href="https://docs.ros.org/en/jazzy/"><img src="https://img.shields.io/badge/ROS_2-Jazzy-22314E?logo=ros&logoColor=white" alt="ROS 2 Jazzy"></a>
-  <a href="https://developer.android.com/tools/releases/platforms#8.0"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue" alt="License: Apache 2.0"></a>
-</p>
-
 An Android app that ships a ROS 2 development environment with out-of-the-box sensor integration.
 
 <p align="center">
   <img src="assets/androsid.png" alt="androsid logo" width="160">
   <br>
   <sub>Logo by <a href="https://www.behance.net/samyacastro">Samya Castro</a></sub>
+</p>
+
+<p align="center">
+  <a href="https://docs.ros.org/en/jazzy/"><img src="https://img.shields.io/badge/ROS_2-Jazzy-22314E?logo=ros&logoColor=white" alt="ROS 2 Jazzy"></a>
+  <a href="https://developer.android.com/tools/releases/platforms#8.0"><img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-blue" alt="License: Apache 2.0"></a>
 </p>
 
 Use it to:
