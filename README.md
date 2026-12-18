@@ -57,7 +57,7 @@ cat ~/.ssh/id_ed25519.pub > docker/authorized_keys
 
 Then open the `androsid/android` folder in Android Studio and hit `Run` with the phone connected
 over USB debugging. Make sure `Developer Options` is activated on your device and USB debugging is
-enabled. Gradle builds the image and bundles it (check out [`docker/README.md`](docker/README.md)).
+enabled. Gradle builds the image and bundles it (check out [`docker`](docker/README.md)).
 
 This launches the app on your device. Once all permissions are granted, it sets up and starts
 the environment, showing its status and connection info on screen.
@@ -70,9 +70,8 @@ After setup, the app's main screen will display some useful runtime info:
   <img src="assets/main_screen.jpeg" alt="androsid main screen showing IP, SSH port, ROS_DOMAIN_ID and RMW_IMPLEMENTATION" width="600">
 </p>
 
-The bridge starts automatically; check out
-[`android_bridge`](android_bridge/README.md) for the full list of nodes and topics, and for
-managing each node's lifecycle.
+The bridge starts automatically. Check out
+[`android_bridge`](android_bridge/README.md) for the full list of nodes and topics, and for managing each node's lifecycle.
 
 You may SSH into it:
 
