@@ -6,7 +6,7 @@ URDF description of the Android device and the sensor frames stamped by `android
 
 ## Overview
 
-`android_description` is a CMake package (`ament_cmake`) installing the `android` xacro macro (`urdf/android_macro.xacro`) and a generic standalone description using it (`urdf/device.urdf.xacro`). Its frames follow the bridge's FLU convention: the device held in landscape, `x` out of the back (where the rear camera looks), `y` along the long side and `z` along the short side.
+`android_description` is a CMake package (`ament_cmake`) installing the `android` xacro macro (`urdf/android_macro.xacro`) and a generic standalone description using it (`urdf/device.urdf.xacro`). Its frames follow the bridge's FLU convention: the device held in landscape, `x` pointing out of the back, `y` left and `z` up.
 
 `android_link` sits at the device's geometric centre, and every sensor frame is placed relative to it. Sensor positions and the device dimensions default to zero, since they vary between devices. To model yours, write a xacro that includes the macro and fills its parameters (in metres, in `android_link` axes), and pass it to the bridge launch with `description:=<path>`.
 
@@ -27,7 +27,7 @@ android_link
     └── camera_front_0_optical_frame
 ```
 
-Camera links are `x`-forward along each lens' view; optical frames are `z`-forward, `x`-right, `y`-down (REP-103). The front camera is yawed by π from the rear.
+Camera links follow the FLU convention; optical frames are `z` forward, `x` right, `y` down (REP-103).
 
 ### Usage
 

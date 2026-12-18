@@ -4,7 +4,7 @@
   <name>android_bridge</name>
   <version>0.1.0</version>
   <description>ROS 2 bridge for the androsid Android sensor streamer.</description>
-  <maintainer email="lorenzo.oliveira@ee.ufcg.edu.br">Lorenzo Oliveira</maintainer>
+  <maintainer email="loolirer@gmail.com">Lorenzo Oliveira</maintainer>
   <license>Apache-2.0</license>
 
   <exec_depend>rclpy</exec_depend>
