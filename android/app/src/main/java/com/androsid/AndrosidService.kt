@@ -117,9 +117,8 @@ class AndrosidService : LifecycleService() {
     }
 
     private fun clean() {
-        for (name in listOf(ProotLauncher.SOCKET_DIR, ProotLauncher.TMP_DIR, ProotLauncher.SHM_DIR)) {
-            File(filesDir, name).listFiles()?.forEach { it.deleteRecursively() }
-        }
+        val dirs = listOf(ProotLauncher.SOCKET_DIR, ProotLauncher.TMP_DIR, ProotLauncher.SHM_DIR)
+        run("/system/bin/rm", "-rf", *dirs.map { File(filesDir, it).absolutePath }.toTypedArray())
     }
 
     private fun step(@StringRes name: Int) {

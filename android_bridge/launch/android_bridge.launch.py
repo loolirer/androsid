@@ -29,7 +29,7 @@ import yaml
 
 NODES = {
     'android_imu': {
-        'remappings': [('~/out', 'imu/data_raw')],
+        'remappings': [('~/out', 'imu/data')],
         'activate': True,
     },
     'android_mag': {
