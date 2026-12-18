@@ -6,7 +6,7 @@ ROS 2 bridge package relaying data from an Android device into ROS 2.
 
 ## Overview
 
-`android_bridge` is an `ament_python` package that interfaces ROS 2 with Android devices running the sensor streamer. It ships a generic lifecycle node, `android_out`, and the launch file starts one instance per channel, each relaying one socket from the device into ROS as a topic. Each instance has its own lifecycle, so channels can be started, stopped and fail independently.
+`android_bridge` is an `ament_python` package that interfaces ROS 2 with Android devices running the sensor streamer. It ships a generic lifecycle node, `android_out`, and the launch file starts one instance per channel, each relaying one Unix Domain Socket (UDS) from the device into ROS as a topic. Each instance has its own lifecycle, so channels can be started, stopped and fail independently.
 
 ---
 
@@ -21,7 +21,7 @@ The core logic is partitioned across the following modules:
   Base lifecycle node (`AndroidNode`) for the relays. On configure it reads the type the device declares for the socket and creates the ROS interface for it. On activate it connects, failing the transition if the device is unreachable, and hands the stream to the relay; on deactivate it disconnects. Active means connected: if the connection is lost, the node deactivates itself instead of retrying, and it is reactivated through its lifecycle. The device only encodes a channel while a client is connected, so an inactive node stops that work on the phone.
 
 * **`android_bridge/android_out.py`**:
-  Device → ROS relay (`AndroidOut`). Publishes every line as the declared message type on `~/out`, overwriting `header.frame_id` with its parameter. A line that does not match the definition is fatal and shuts the node down.
+  Device to ROS relay (`AndroidOut`). Publishes every line as the declared message type on `~/out`, overwriting `header.frame_id` with its parameter. A line that does not match the definition is fatal and shuts the node down.
 
 * **`launch/android_bridge.launch.py`**:
   Starts one node instance per top-level block in the YAML config. Every node is configured on launch; `activate` in the launch file's `NODES` decides whether it is also activated. By default every node is activated except `android_camera_front_0`.
@@ -66,7 +66,7 @@ The device exposes one socket per camera (`camera_<facing>_<index>.sock`, with f
 ros2 lifecycle set /android_camera_front_0 activate
 ```
 
-Deactivating the active camera node turns the camera off. Cameras beyond `front_0` and `rear_0` need their own block in `android_out.yaml`, plus a `NODES` entry in the launch file with its remapping and `activate: False`. Activate at most one camera node on launch: they would race for the camera and the last to connect wins.
+Deactivating the active camera node turns the camera off. Cameras beyond `front_0` and `rear_0` need their own block in `android_out.yaml`, plus a `NODES` entry in the launch file with its remapping and `activate: False`. Activate at most one camera node on launch, otherwise they would race for the camera (and the last one wins).
 
 ### Wire Protocol
 

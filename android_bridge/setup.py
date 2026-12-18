@@ -17,7 +17,7 @@ setup(
     install_requires=['setuptools'],
     zip_safe=True,
     maintainer='Lorenzo Oliveira',
-    maintainer_email='lorenzo.oliveira@ee.ufcg.edu.br',
+    maintainer_email='loolirer@gmail.com',
     description='ROS 2 bridge for the androsid Android sensor streamer.',
     license='Apache-2.0',
     entry_points={

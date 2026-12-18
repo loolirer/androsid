@@ -1,4 +1,4 @@
-# How androsid run its ROS 2 environment
+# How androsid runs its ROS 2 environment
 
 The app doesn't understand Dockerfiles or talk to any registry, it only
 extracts a plain rootfs tarball bundled in the APK and runs processes via
@@ -47,12 +47,17 @@ The base tarball is meant to be minimal and work out of the box, but still
 leave room to customize without touching the Dockerfile or rebuilding the
 image. Two files serve as the customization surface:
 
-- **`/entrypoint.sh`** runs on boot (app start). By default it only starts
-  `sshd`; the ROS2 bridge auto-start is present but commented out.
-- **`/etc/profile.d/ros2.sh`** the ROS2 environment workspace overlay.
+- **`/entrypoint.sh`** runs on boot (app start). By default it starts the
+  ROS 2 bridge and `sshd`.
+- **`/etc/profile.d/ros2.sh`** sources the ROS 2 workspace overlay.
   `/etc/profile.d/*.sh` is sourced automatically by every login shell, 
   and it also can be used on `entrypoint.sh` for sourcing the workspace 
   for auto-run ROS 2 processes on the app start.
 
 Both files are baked into the image at build time (`COPY`), not written at
 runtime, so editing either is just editing a real file in the rootfs.
+
+Editing them inside the environment and restarting the app is enough to apply
+the changes. To make them part of the image, edit them in the repo and re-run
+the app instead. Note that a changed image replaces the environment on the
+phone, discarding any changes made inside it.
