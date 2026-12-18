@@ -39,7 +39,7 @@ Instances started by `android_bridge.launch.py`, configured in `config/android_o
 
 | Node | Type | Socket | Frame ID | Topic |
 | :--- | :--- | :--- | :--- | :--- |
-| `android_imu` | `sensor_msgs/msg/Imu` | `imu.sock` | `imu_link` | `/imu/data_raw` |
+| `android_imu` | `sensor_msgs/msg/Imu` | `imu.sock` | `imu_link` | `/imu/data` |
 | `android_mag` | `sensor_msgs/msg/MagneticField` | `mag.sock` | `imu_link` | `/imu/mag` |
 | `android_gps` | `sensor_msgs/msg/NavSatFix` | `gps.sock` | `gps_link` | `/gps/fix` |
 | `android_battery` | `sensor_msgs/msg/BatteryState` | `battery.sock` | `battery_link` | `/battery_state` |
@@ -128,7 +128,7 @@ A single instance can also be run on its own:
 ```bash
 ros2 run android_bridge android_out --ros-args \
   -r __node:=android_imu \
-  -r '~/out:=imu/data_raw' \
+  -r '~/out:=imu/data' \
   -p socket_path:=/run/androsid/imu.sock \
   -p frame_id:=imu_link
 ```

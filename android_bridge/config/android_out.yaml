@@ -3,7 +3,7 @@
     socket_path: /run/androsid/imu.sock
     frame_id: imu_link
     qos_overrides:
-      /imu/data_raw:
+      /imu/data:
         publisher:
           reliability: best_effort
           durability: volatile

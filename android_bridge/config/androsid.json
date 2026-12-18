@@ -4,7 +4,7 @@
       "paths": [
         {
           "timestampMethod": "receiveTime",
-          "value": "/imu/data_raw.angular_velocity.x",
+          "value": "/imu/data.angular_velocity.x",
           "enabled": true,
           "color": "#4e98e2",
           "id": "db14b03f-1cbc-4650-95ff-48f87639d6c5",
@@ -12,7 +12,7 @@
         },
         {
           "timestampMethod": "receiveTime",
-          "value": "/imu/data_raw.angular_velocity.y",
+          "value": "/imu/data.angular_velocity.y",
           "enabled": true,
           "color": "#f5774d",
           "id": "5a0c331e-2bc2-4b5d-9dd2-a70acf65fd31",
@@ -20,7 +20,7 @@
         },
         {
           "timestampMethod": "receiveTime",
-          "value": "/imu/data_raw.angular_velocity.z",
+          "value": "/imu/data.angular_velocity.z",
           "enabled": true,
           "color": "#f7df71",
           "id": "a946678a-49a3-47df-a7f0-d18ebdfc99c4",
@@ -45,7 +45,7 @@
       "paths": [
         {
           "timestampMethod": "receiveTime",
-          "value": "/imu/data_raw.linear_acceleration.x",
+          "value": "/imu/data.linear_acceleration.x",
           "enabled": true,
           "color": "#4e98e2",
           "id": "bc916029-4012-4c6a-8e2a-caf537a67898",
@@ -53,7 +53,7 @@
         },
         {
           "timestampMethod": "receiveTime",
-          "value": "/imu/data_raw.linear_acceleration.y",
+          "value": "/imu/data.linear_acceleration.y",
           "enabled": true,
           "color": "#f5774d",
           "id": "fd542be5-fcf6-453d-b6b3-aab0f2dd7549",
@@ -61,7 +61,7 @@
         },
         {
           "timestampMethod": "receiveTime",
-          "value": "/imu/data_raw.linear_acceleration.z",
+          "value": "/imu/data.linear_acceleration.z",
           "enabled": true,
           "color": "#f7df71",
           "id": "0bf1d772-0345-4e94-a4d1-a0978a8267f9",
@@ -140,92 +140,6 @@
       ],
       "foxglovePanelTitle": "IMU Data"
     },
-    "3D!wxdx66": {
-      "cameraState": {
-        "perspective": true,
-        "distance": 1.8893648827544989,
-        "phi": 51.94630872483357,
-        "thetaOffset": -43.590604026845085,
-        "targetOffset": [
-          0.11932782298556599,
-          -0.0060489569804674905,
-          2.871058647611768e-17
-        ],
-        "target": [
-          0,
-          0,
-          0
-        ],
-        "targetOrientation": [
-          0,
-          0,
-          0,
-          1
-        ],
-        "fovy": 45,
-        "near": 0.5,
-        "far": 5000
-      },
-      "followMode": "follow-pose",
-      "scene": {},
-      "transforms": {
-        "frame:odom": {
-          "visible": false
-        }
-      },
-      "topics": {},
-      "layers": {
-        "grid": {
-          "visible": true,
-          "drawBehind": false,
-          "frameLocked": true,
-          "label": "Grid",
-          "instanceId": "9524711a-f6ef-4749-8926-7558207d4284",
-          "layerId": "foxglove.Grid",
-          "size": 10,
-          "divisions": 10,
-          "lineWidth": 1,
-          "color": "#248eff",
-          "position": [
-            0,
-            0,
-            0
-          ],
-          "rotation": [
-            0,
-            0,
-            0
-          ]
-        }
-      },
-      "publish": {
-        "type": "point",
-        "poseTopic": "/move_base_simple/goal",
-        "pointTopic": "/clicked_point",
-        "poseEstimateTopic": "/initialpose",
-        "poseEstimateXDeviation": 0.5,
-        "poseEstimateYDeviation": 0.5,
-        "poseEstimateThetaDeviation": 0.26179939
-      },
-      "imageMode": {}
-    },
-    "map!my4bsj": {
-      "customTileUrl": "",
-      "disabledTopics": [],
-      "followTopic": "",
-      "followFrame": "",
-      "layer": "map",
-      "topicColors": {},
-      "zoomLevel": 19,
-      "maxNativeZoom": 18,
-      "topicConfig": {
-        "/gps/fix": {
-          "historyMode": "all",
-          "pointDisplayMode": "dot",
-          "pointSize": 6
-        }
-      }
-    },
     "Image!1iywx5i": {
       "cameraState": {
         "distance": 20,
@@ -267,12 +181,120 @@
         "poseEstimateThetaDeviation": 0.26179939
       },
       "imageMode": {
-        "imageTopic": "/camera/image_raw/compressed"
+        "imageTopic": "/camera/rear_0/image_raw/compressed"
+      }
+    },
+    "3D!wxdx66": {
+      "cameraState": {
+        "perspective": true,
+        "distance": 1.7051518066860916,
+        "phi": 58.064573427362625,
+        "thetaOffset": -121.83730304746864,
+        "targetOffset": [
+          0,
+          0,
+          0
+        ],
+        "target": [
+          0,
+          0,
+          0
+        ],
+        "targetOrientation": [
+          0,
+          0,
+          0,
+          1
+        ],
+        "fovy": 45,
+        "near": 0.5,
+        "far": 5000
+      },
+      "followMode": "follow-pose",
+      "scene": {
+        "transforms": {
+          "visible": false
+        }
+      },
+      "transforms": {
+        "frame:odom": {
+          "visible": false
+        }
+      },
+      "topics": {
+        "/imu/pose": {
+          "visible": true
+        },
+        "/initialpose": {
+          "visible": false
+        }
+      },
+      "layers": {
+        "grid": {
+          "visible": true,
+          "drawBehind": false,
+          "frameLocked": true,
+          "label": "Grid",
+          "instanceId": "9524711a-f6ef-4749-8926-7558207d4284",
+          "layerId": "foxglove.Grid",
+          "size": 10,
+          "divisions": 10,
+          "lineWidth": 1,
+          "color": "#248eff",
+          "position": [
+            0,
+            0,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "publish": {
+        "type": "point",
+        "poseTopic": "/move_base_simple/goal",
+        "pointTopic": "/clicked_point",
+        "poseEstimateTopic": "/initialpose",
+        "poseEstimateXDeviation": 0.5,
+        "poseEstimateYDeviation": 0.5,
+        "poseEstimateThetaDeviation": 0.26179939
+      },
+      "imageMode": {},
+      "foxglovePanelTitle": "Orientation"
+    },
+    "NodePlayground!vp9j2k": {
+      "selectedNodeId": "136dd546-208f-496d-8ba1-b982282614ac",
+      "autoFormatOnSave": true,
+      "foxglovePanelTitle": "Orientation Extractor"
+    },
+    "map!my4bsj": {
+      "customTileUrl": "",
+      "disabledTopics": [],
+      "followTopic": "",
+      "followFrame": "",
+      "layer": "map",
+      "topicColors": {},
+      "zoomLevel": 19,
+      "maxNativeZoom": 18,
+      "topicConfig": {
+        "/gps/fix": {
+          "historyMode": "all",
+          "pointDisplayMode": "dot",
+          "pointSize": 6
+        }
       }
     }
   },
   "globalVariables": {},
-  "userNodes": {},
+  "userNodes": {
+    "136dd546-208f-496d-8ba1-b982282614ac": {
+      "sourceCode": "import { Input, Message } from \"./types\";\n\nexport const inputs = [\"/imu/data\"];\nexport const output = \"/imu/pose\";\n\nexport default function script(\n  event: Input<\"/imu/data\">,\n): Message<\"geometry_msgs/msg/PoseStamped\"> {\n  return {\n    header: { ...event.message.header, frame_id: \"odom\" },\n    pose: {\n      position: { x: 0, y: 0, z: 0 },\n      orientation: event.message.orientation,\n    },\n  };\n}",
+      "name": "136dd546"
+    }
+  },
   "playbackConfig": {
     "speed": 1
   },
@@ -281,8 +303,14 @@
     "second": {
       "first": {
         "first": "Image!1iywx5i",
-        "second": "3D!wxdx66",
-        "direction": "column"
+        "second": {
+          "first": "3D!wxdx66",
+          "second": "NodePlayground!vp9j2k",
+          "direction": "column",
+          "splitPercentage": 92.56766432765288
+        },
+        "direction": "column",
+        "splitPercentage": 53.14759212976165
       },
       "second": "map!my4bsj",
       "direction": "row",
